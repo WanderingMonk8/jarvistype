@@ -860,7 +860,7 @@ function resolveOperation(
   const insertAfterPoint =
     formatText && operation.type === 'insert_after'
       ? quotationWrap
-        ? end + (cleanText.slice(end, range.end).match(/^[\p{P}]+/u)?.[0].length ?? 0)
+        ? attachedRangeEnd(cleanText, end, range.end)
         : advancePastAdjacentSentenceEnding(cleanText, end, range.end, insertionText)
       : end
   const replacement =
@@ -1260,6 +1260,10 @@ function executeContinueSentence(
   if (typeof source === 'string') return { ok: false, reason: source }
   const start = source.start
   let end = source.end
+  // A sentence selector may include both its punctuation and closing wrappers.
+  // Put those back into the suffix examined below before finding the join point.
+  const includedClosers = cleanText.slice(start, end).match(/[,;:.!?…—–-]+([”’"')\]}]+)$/u)?.[1]
+  if (includedClosers) end -= includedClosers.length
   // Trim trailing punctuation inside the matched span so X stops at the last word character.
   while (end > start && /[.,;:!?…—–-]/u.test(cleanText[end - 1]!)) end -= 1
   const text = stripContinuationHelper(operation.text ?? '')
@@ -1267,7 +1271,7 @@ function executeContinueSentence(
   // Consume the terminal punctuation run and any closing wrapper that belongs
   // to it; the merged sentence inherits the exact run.
   const after = cleanText.slice(end)
-  const closeMatch = after.match(/^([.!?…—–-]+)([”’"')\]}]*)/u)
+  const closeMatch = after.match(/^([,;:.!?…—–-]+)([”’"')\]}]*)/u)
   const raw = closeMatch?.[1] ?? ''
   const closers = closeMatch?.[2] ?? ''
   const consumed = (closeMatch?.[0].length ?? 0)
@@ -1547,6 +1551,23 @@ function escapeRegExp(value: string): string {
 function extendThroughTerminalPunctuation(text: string, end: number, limit: number): number {
   const punctuation = text.slice(end, limit).match(/^(?:\.{3}|[.!?…])/u)?.[0]
   return punctuation ? end + punctuation.length : end
+}
+
+/**
+ * End offset for a wrapped range or quotation.
+ *
+ * Punctuation attached directly to the end target travels inside the wrapper
+ * when it belongs to the quoted text: sentence terminators and their serial runs
+ * (`.`, `!`, `?`, `…`, `?!`, `...`), a comma, and any closing quote or bracket
+ * that keeps an enclosure balanced. Separators that mark the boundary between
+ * the quotation and the surrounding sentence (`;`, `:`, an em dash) stay
+ * outside, and a range never extends past the words the speaker named.
+ */
+export function attachedRangeEnd(text: string, end: number, limit: number): number {
+  const run = text.slice(end, limit).match(/^[\p{P}]+/u)?.[0] ?? ''
+  if (!run) return end
+  const belongsInside = /(?:\.{3}|[.!?…,])/u.test(run) || /[”’"')\]}⟩»]/u.test(run)
+  return belongsInside ? end + run.length : end
 }
 
 function extendThroughSentenceEnd(text: string, end: number): number {

@@ -707,6 +707,20 @@ function areSpeechPhoneticNeighbors(left, right) {
   }
   return true;
 }
+function areSpeechVowelGlideNeighbors(left, right) {
+  const letters = (value) => {
+    const normalized = value.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+    return /^[a-z'’-]+$/u.test(normalized) ? normalized.replace(/['’-]/gu, "") : "";
+  };
+  const leftLetters = letters(left);
+  const rightLetters = letters(right);
+  if (leftLetters.length < 3 || rightLetters.length < 3) return false;
+  const normalizeGlide = (value) => value.replace(/([aeiou])w(?=$|[^aeiou])/gu, "$1u");
+  const normalizedLeft = normalizeGlide(leftLetters);
+  const normalizedRight = normalizeGlide(rightLetters);
+  if (normalizedLeft === leftLetters && normalizedRight === rightLetters) return false;
+  return speechPhoneticKey(normalizedLeft) === speechPhoneticKey(normalizedRight);
+}
 function areSpeechLettersCompatible(left, right) {
   return speechSoundGroup(left.toLocaleLowerCase()) === speechSoundGroup(right.toLocaleLowerCase());
 }
@@ -1415,7 +1429,7 @@ ${formattedParagraph}`,
       paragraphOrdinal: paragraph?.ordinal ?? paragraphOrdinalAtOffset2(cleanText, start)
     };
   }
-  const insertAfterPoint = formatText && operation.type === "insert_after" ? quotationWrap ? end + (cleanText.slice(end, range.end).match(/^[\p{P}]+/u)?.[0].length ?? 0) : advancePastAdjacentSentenceEnding(cleanText, end, range.end, insertionText) : end;
+  const insertAfterPoint = formatText && operation.type === "insert_after" ? quotationWrap ? attachedRangeEnd(cleanText, end, range.end) : advancePastAdjacentSentenceEnding(cleanText, end, range.end, insertionText) : end;
   const replacement = operation.type === "replace" ? formatText ? alignReplacementInitialCasing(cleanText, start, end, insertionText, protectedCasingTerms) : insertionText : operation.type === "delete" ? "" : operation.type === "insert_after" ? formatText ? addBoundarySpacing(
     cleanText,
     insertAfterPoint,
@@ -1648,11 +1662,13 @@ function executeContinueSentence(cleanText, paragraphs, operation, protectedCasi
   if (typeof source === "string") return { ok: false, reason: source };
   const start = source.start;
   let end = source.end;
+  const includedClosers = cleanText.slice(start, end).match(/[,;:.!?…—–-]+([”’"')\]}]+)$/u)?.[1];
+  if (includedClosers) end -= includedClosers.length;
   while (end > start && /[.,;:!?…—–-]/u.test(cleanText[end - 1])) end -= 1;
   const text = stripContinuationHelper(operation.text ?? "");
   if (!/[\p{L}\p{N}]/u.test(text)) return { ok: false, reason: "continue target was not found" };
   const after = cleanText.slice(end);
-  const closeMatch = after.match(/^([.!?…—–-]+)([”’"')\]}]*)/u);
+  const closeMatch = after.match(/^([,;:.!?…—–-]+)([”’"')\]}]*)/u);
   const raw = closeMatch?.[1] ?? "";
   const closers = closeMatch?.[2] ?? "";
   const consumed = closeMatch?.[0].length ?? 0;
@@ -1845,6 +1861,12 @@ function escapeRegExp(value) {
 function extendThroughTerminalPunctuation(text, end, limit) {
   const punctuation = text.slice(end, limit).match(/^(?:\.{3}|[.!?…])/u)?.[0];
   return punctuation ? end + punctuation.length : end;
+}
+function attachedRangeEnd(text, end, limit) {
+  const run = text.slice(end, limit).match(/^[\p{P}]+/u)?.[0] ?? "";
+  if (!run) return end;
+  const belongsInside = /(?:\.{3}|[.!?…,])/u.test(run) || /[”’"')\]}⟩»]/u.test(run);
+  return belongsInside ? end + run.length : end;
 }
 function extendThroughSentenceEnd(text, end) {
   if (/[.!?…][”’"')\]]*$/u.test(text.slice(0, end))) return end;
@@ -4858,7 +4880,7 @@ function applySpellingCasing(value, casing) {
   ).join("").replace(/(['\u2019])S$/u, "$1s");
 }
 function cleanupPunctuationSpacing(value) {
-  return value.replace(/[ \t]+([,.;:!?)\]>])/g, "$1").replace(/([(<[])\s+/g, "$1").replace(/([“‘])[ \t]+/g, "$1").replace(/[ \t]+([”’])/g, "$1").replace(/[ \t]+…/g, "\u2026").replace(/(?<=\p{L})[ \t]*’[ \t]*(?=\p{L})/gu, "\u2019").replace(/[ \t]*-[ \t]*/g, "-").replace(/[,;:]\s*([.!?])/g, "$1").replace(/(?<!\.)\.{3}(?!\.)/gu, "\u2026").replace(/([,.;:!?])(?:\s*\1)+/g, "$1").replace(/…(?:\s*\.){1,3}/g, "\u2026").replace(/[ \t]*\n[ \t]*/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/([,.;:!?])(?=[A-Za-z])/g, "$1 ").replace(/^[ \t]+/, "").replace(/\s+$/, "");
+  return value.replace(/[ \t]+([,.;:!?)\]>}])/g, "$1").replace(/([(<[{])\s+/g, "$1").replace(/([“‘])[ \t]+/g, "$1").replace(/[ \t]+([”’])/g, "$1").replace(/[ \t]+…/g, "\u2026").replace(/(?<=\p{L})[ \t]*’[ \t]*(?=\p{L})/gu, "\u2019").replace(/[ \t]*-[ \t]*/g, "-").replace(/[,;:]\s*([.!?])/g, "$1").replace(/(?<!\.)\.{3}(?!\.)/gu, "\u2026").replace(/([,.;:!?])(?:\s*\1)+/g, "$1").replace(/…(?:\s*\.){1,3}/g, "\u2026").replace(/[ \t]*\n[ \t]*/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/([,.;:!?])(?=[A-Za-z])/g, "$1 ").replace(/^[ \t]+/, "").replace(/\s+$/, "");
 }
 function escapeRegExp2(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -6384,6 +6406,12 @@ function parseDeterministicEditPlan(instructionTranscript, session) {
   if (deterministicPlan) return finalizeInterpretedPlan(instructionTranscript, deterministicPlan);
   const inlineInsertion = parseDeterministicInlineInsertion(instructionTranscript, session);
   if (inlineInsertion) return finalizeInterpretedPlan(instructionTranscript, inlineInsertion);
+  const paragraphAppendPrepend = parseDeterministicParagraphAppendPrepend(
+    instructionTranscript,
+    session
+  );
+  if (paragraphAppendPrepend)
+    return finalizeInterpretedPlan(instructionTranscript, paragraphAppendPrepend);
   const referentialPlan = parseDeterministicReferentialReplacement(instructionTranscript, session);
   if (referentialPlan) return referentialPlan;
   const qualifiedReferencePlan = parseDeterministicQualifiedAsInReplacement(
@@ -7161,6 +7189,10 @@ async function interpretEditInstruction(instructionTranscript, session, settings
         {
           role: "system",
           content: "When asked to put quotation marks from one target to another, wrap the entire continuous range with exactly one opening and one closing quotation mark, even if it contains multiple sentences. Do not quote each sentence separately. The closing quotation belongs after punctuation attached to the end target."
+        },
+        {
+          role: "system",
+          content: 'When the instruction quotes a new payload, as in \u201Cinsert after X the sentence "Y"\u201D or \u201Creplace X with the phrase "Y"\u201D, the surrounding quotation marks delimit the payload and are not part of operation.text. Spoken enclosure and punctuation commands inside those marks, such as \u201Cbegin speech \u2026 end speech\u201D or \u201Copen single quote \u2026 close single quote\u201D, still apply to the payload and must be preserved for the application to normalize; the quotes the speaker dictated around those commands remain the payload delimiters.'
         },
         {
           role: "system",
@@ -7974,9 +8006,9 @@ function parseDeterministicInlineInsertion(instructionTranscript, session) {
   if (/[\r\n;]/u.test(instructionTranscript) || /\bas\s+in\b/iu.test(instructionTranscript))
     return null;
   const match = instructionTranscript.trim().match(
-    /^(?:insert|add|place|put)\s+(before|after)\s+(?:the\s+)?(?:sentence|phrase|words?|text)\s+(.+?)\s+(?:with|using)\s+([\s\S]+)$/iu
+    /^(?:insert|add|place|put)\s+(before|after)\s+(?:the\s+)?(?:sentences?|phrase|words?|text)\s+(.+?)\s+(?:with|using)\s+([\s\S]+)$/iu
   ) ?? instructionTranscript.trim().match(
-    /^(?:insert|add|place|put)\s+(before|after)\s+(.+?)\s+the\s+(?:phrase|words?|text)\b\s*[,;:]?\s+([\s\S]+)$/iu
+    /^(?:insert|add|place|put)\s+(before|after)\s+(.+?)\s+the\s+(?:sentences?|phrase|words?|text)\b\s*[,;:]?\s+([\s\S]+)$/iu
   );
   if (!match) return null;
   const target = unwrapEditArgument(stripUnquotedEditArgumentLabel((match[2] ?? "").replace(/[,;:]\s*$/u, "")));
@@ -7993,6 +8025,61 @@ function parseDeterministicInlineInsertion(instructionTranscript, session) {
         type: match[1].toLocaleLowerCase() === "before" ? "insert_before" : "insert_after",
         target: { exactText: targetText },
         text: insertion
+      }
+    ]
+  });
+}
+function parseDeterministicParagraphAppendPrepend(instructionTranscript, session) {
+  if (/[\r\n;]/u.test(instructionTranscript) || /\bas\s+in\b/iu.test(instructionTranscript))
+    return null;
+  const trimmed = instructionTranscript.trim().replace(/[.!?]+$/u, "").trim();
+  const ordinalToken = "(?:\\d+(?:st|nd|rd|th)?|one|first|two|second|three|third|four|fourth|five|fifth|six|sixth|seven|seventh|eight|eighth|nine|ninth|ten|tenth|last|final|penultimate|second[- ]to[- ]last)";
+  const paragraphTarget = `(?:paragraph(?:\\s+number)?\\s+(?<paragraphNumber>${ordinalToken})|(?:the\\s+)?(?<paragraphOrdinal>${ordinalToken})\\s+paragraph)`;
+  const payloadLabel = `(?:(?:the|this|that)\\s+)?(?:sentences?|phrase|words?|text|part|fragment)\\s*[:,]?\\s*`;
+  const says = `(?:that\\s+says\\s*[:,]?\\s*)?`;
+  const explicitDirection = trimmed.match(
+    new RegExp(
+      `^(?:append|prepend|add|place|put|tack)\\s+(?:on\\s+)?(?:to|at|onto)\\s+(?:the\\s+)?(?<direction>end(?:ing)?|begin(?:ning)?|start)(?:\\s+of)?\\s+${paragraphTarget}\\s+${says}${payloadLabel}?(?<payload>[\\s\\S]+)$`,
+      "iu"
+    )
+  );
+  const bareVerb = explicitDirection ? null : trimmed.match(
+    new RegExp(
+      `^(?<verb>append|prepend|tack)\\s+(?:on\\s+)?(?:to|at|onto)?\\s*(?:the\\s+)?(?<direction>end(?:ing)?|begin(?:ning)?|start)?(?:\\s+of)?\\s*${paragraphTarget}\\s+${says}${payloadLabel}?(?<payload>[\\s\\S]+)$`,
+      "iu"
+    )
+  );
+  const payloadFirst = explicitDirection || bareVerb ? null : trimmed.match(
+    new RegExp(
+      `^(?<verb>append|prepend|add|place|put|tack)\\s+${payloadLabel}?(?<payload>[\\s\\S]+?)\\s+(?:to|at|onto)\\s+(?:the\\s+)?(?<direction>end(?:ing)?|begin(?:ning)?|start)?(?:\\s+of\\s+)?${paragraphTarget}$`,
+      "iu"
+    )
+  );
+  const match = explicitDirection ?? bareVerb ?? payloadFirst;
+  if (!match) return null;
+  const paragraphOrdinal = parseParagraphOrdinalToken(
+    match.groups?.paragraphNumber ?? match.groups?.paragraphOrdinal,
+    session.paragraphs.length
+  );
+  if (paragraphOrdinal === null || paragraphOrdinal < 1 || paragraphOrdinal > session.paragraphs.length)
+    return null;
+  const payload = unwrapEditArgument(stripUnquotedEditArgumentLabel(
+    (match.groups?.payload ?? "").trim().replace(/^[,;:]?\s*/u, "")
+  ));
+  if (!payload) return null;
+  const direction = (match.groups?.direction ?? "").toLocaleLowerCase();
+  const verb = (match.groups?.verb ?? "").toLocaleLowerCase();
+  const append = direction ? /^end(?:ing)?$/u.test(direction) : !/^prepend$/u.test(verb);
+  return parseEditPlan({
+    schemaVersion: 2,
+    draftVersion: session.draftVersion,
+    explanation: `${append ? "Append" : "Prepend"} the dictated text to paragraph ${paragraphOrdinal}.`,
+    operations: [
+      {
+        id: "deterministic-paragraph-append-prepend",
+        type: append ? "append" : "prepend",
+        target: { paragraphOrdinal },
+        text: payload
       }
     ]
   });
@@ -8326,8 +8413,14 @@ function parseDeterministicQuotationRange(instructionTranscript, session) {
       }
     }
     if (endIndex < startIndex) return null;
-    const endTerminal = session.cleanText.slice(endIndex + endText.length).match(/^[\p{P}]+/u)?.[0];
-    const effectiveEndText = endTerminal ? `${endText}${endTerminal}` : endText;
+    const paragraphBreak = session.cleanText.indexOf("\n\n", endIndex);
+    const paragraphEnd = paragraphBreak === -1 ? session.cleanText.length : paragraphBreak;
+    const enclosedEnd = attachedRangeEnd(
+      session.cleanText,
+      endIndex + endText.length,
+      paragraphEnd
+    );
+    const effectiveEndText = session.cleanText.slice(endIndex, enclosedEnd);
     const endOccurrence = countExactOccurrences(session.cleanText.slice(0, endIndex), effectiveEndText) + 1;
     closeOperation = {
       id: "deterministic-close-quotation-range",
@@ -8565,7 +8658,10 @@ function isSentencePositionTarget(value) {
 function stripUnquotedEditArgumentLabel(value) {
   const trimmed = value.trim();
   if (/^["'“‘]/u.test(trimmed)) return trimmed;
-  return trimmed.replace(/^(?:the\s+)?(?:word|words|phrase)\s*[:,]?\s+/iu, "");
+  return trimmed.replace(
+    /^(?:(?:the|this|that)\s+)?(?:sentences?|word|words|phrase|text|part|fragment)\s*[:,]?\s+/iu,
+    ""
+  );
 }
 function adoptUnambiguousDraftCasing(session, spokenTarget, paragraphOrdinal) {
   const paragraphs = paragraphOrdinal === void 0 ? session.paragraphs : session.paragraphs.filter((paragraph) => paragraph.ordinal === paragraphOrdinal);
@@ -9475,7 +9571,7 @@ async function resolveGlossaryHintReferences(input, glossary, userId, connection
       const parenthesizedHint = explicitHint && /^\s*[,;:.!?]?\s*\((?:hint|clue)\b/iu.test(cueText);
       const priorSentenceEnding = explicitHint ? cueText.match(/^\s*([.!?])/u)?.[1] : void 0;
       const afterMatch = input.slice(match.index + match[0].length);
-      const singleSentenceBoundary = !match[2].includes(",") && (parenthesizedHint ? /^\)[.!?]/u.test(afterMatch) : /^[.!?]/u.test(afterMatch));
+      const singleSentenceBoundary = !match[2].includes(",") && (parenthesizedHint ? /^\)/u.test(afterMatch) : /^[.!?]/u.test(afterMatch));
       const scored = candidates.filter((candidate) => candidate.matchIndex === mi).map((candidate) => {
         const boundaryAnswer = result.answers[candidate.id];
         const semanticAnswer = result.answers[candidate.semanticId];
@@ -9489,7 +9585,15 @@ async function resolveGlossaryHintReferences(input, glossary, userId, connection
         const confirmedCanonicalCommand = singleSentenceBoundary && alreadyCanonical && semanticScore >= 0.8 && commandScore >= 0.9;
         const combinedEvidence = singleSentenceBoundary && phonetic && semanticScore >= 0.9 && commandScore >= 0.55;
         const nearHint = hasNearIdenticalHintWording(candidate.explanation, candidate.hint);
-        const explicitHintMatch = explicitHint && singleSentenceBoundary && (semanticScore >= 0.9 || nearHint);
+        const competingBoundaries = candidates.filter((other) => other.matchIndex === mi && other.boundary !== candidate.boundary);
+        const competingBoundaryScore = Math.max(0, ...competingBoundaries.map((other) => {
+          const answer = result.answers[other.id];
+          return answer?.type === "noul" && Number.isFinite(answer.noul) ? answer.noul : 0;
+        }));
+        const commaBoundary = !parenthesizedHint && match[2][candidate.boundary] === "," && boundaryScore >= 0.8 && boundaryScore - competingBoundaryScore >= 0.15 && commandScore >= 0.55;
+        const completeParenthesis = parenthesizedHint && /^\)/u.test(afterMatch) && candidate.boundary === match[2].trimEnd().length;
+        const candidateBoundary = singleSentenceBoundary || commaBoundary || completeParenthesis;
+        const explicitHintMatch = explicitHint && candidateBoundary && (semanticScore >= 0.9 || nearHint);
         recordDebug(userId, "glossary.hint.candidate", `id=${candidate.id} semantic=${semanticScore.toFixed(3)} boundary=${boundaryScore.toFixed(3)} command=${commandScore.toFixed(3)} phonetic=${phonetic ? "yes" : "no"}`);
         return { candidate, boundaryScore, semanticScore, commandScore, phonetic, score: explicitHint ? explicitHintMatch ? nearHint ? 1 : semanticScore : 0 : boundaryScore >= 0.9 || strongHintWithSingleBoundary || confirmedCanonicalCommand || combinedEvidence ? Math.max(semanticScore, phonetic ? 1 : 0) : 0 };
       }).sort((a, b) => b.score - a.score);
@@ -9503,14 +9607,14 @@ async function resolveGlossaryHintReferences(input, glossary, userId, connection
       const explanationStart = match.index + match[0].length - match[2].length;
       let end = explanationStart + best.candidate.boundary;
       if (input[end] === ",") end++;
-      if (parenthesizedHint && input[end] === ")") end++;
+      if (parenthesizedHint) end += input.slice(end).match(/^[ \t]*\)/u)?.[0].length ?? 0;
       if (priorSentenceEnding && /[.!?]/u.test(input[end] ?? "")) end++;
       const cueStart = match.index + match[1].length;
       {
         const preceding = input.slice(0, cueStart);
         const boundary = Math.max(preceding.lastIndexOf("."), preceding.lastIndexOf("!"), preceding.lastIndexOf("?"), preceding.lastIndexOf(";"), preceding.lastIndexOf("\n")) + 1;
         const terms = [best.candidate.canonical, ...best.candidate.variants];
-        const hits = [...input.slice(boundary, cueStart).matchAll(/[\p{L}\p{M}][\p{L}\p{M}'’-]*/gu)].map((word) => ({ start: boundary + word.index, end: boundary + word.index + word[0].length, word: word[0] })).filter((word) => terms.some((term) => term.toLocaleLowerCase() === word.word.toLocaleLowerCase() || areSpeechPhoneticNeighbors(term, word.word)));
+        const hits = [...input.slice(boundary, cueStart).matchAll(/[\p{L}\p{M}][\p{L}\p{M}'’-]*/gu)].map((word) => ({ start: boundary + word.index, end: boundary + word.index + word[0].length, word: word[0] })).filter((word) => terms.some((term) => term.toLocaleLowerCase() === word.word.toLocaleLowerCase() || areSpeechPhoneticNeighbors(term, word.word) || explicitHint && areSpeechVowelGlideNeighbors(term, word.word)));
         recordDebug(userId, "glossary.hint.resolve", `explicit=${explicitHint ? "yes" : "no"} localHits=${hits.length}`);
         if (hits.length > 1) {
           recordDebug(userId, "glossary.hint.resolve", "outcome=multiple-local-hits");

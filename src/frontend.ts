@@ -113,14 +113,18 @@ export const COMMAND_GROUPS = [
         'Insert after',
         'Insert, add, place, or put a new paragraph after paragraph 2 that says “The route is approved.”',
       ],
+      [
+        'Quoted insert or replace text',
+        'Quote the new text after “the sentence” or “the phrase”: “Insert after tolerable the sentence \\"My name is Ken.\\"”, “Insert before tolerable the sentence \\"My name is Ken.\\"”, or “Replace tolerable with the phrase \\"my name is Ken.\\"”. The quotation marks delimit the text and are not inserted, and spoken enclosure commands inside them still work — “Replace tolerable with the sentence \\"begin speech hello there end speech\\"” inserts “hello there” in double quotes, and the same applies to single quotes, parentheses, brackets, braces, and angle brackets.',
+      ],
       ['Continue', 'Continue the sentence “I look at the man from across the room” with “And I decide to wave.” — the sentence becomes “I look at the man from across the room, and I decide to wave.” The continuation attaches to the end of the matched sentence or fragment: the sentence-ending punctuation is replaced with a comma, the continuation starts with a lowercase first ordinary word (proper nouns and “I” keep their capitalization), and a wrapping pair (quote, paren, bracket, etc) stays around the whole joined text. Spell the sentence/phrase to locate, then the continuation after “with” (or “and”); words like “from,” “after,” “this phrase,” “this sentence,” or “this word” are optional fillers. You can also continue from a fragment: “Continue the sentence ‘his left and turn’ with ‘And then he begins to shout.’” If X ends with ?, !, …, or combinations like !? or !! or ?! the merged sentence inherits X’s exact terminator instead of Y’s: “his left and turn?” + continuation → “his left and turn, and then he begins to shout?” A leading “the phrase,” “the sentence,” “the word,” “this sentence,” etc. in the continuation (with or without attached punctuation) are optional fillers and are dropped: “…with the phrase, only then would you know” attaches just “only then would you know.”'],
       [
         'Append',
-        'Append, add to the end, place at the end, put at the end, or tack onto the end of paragraph 1.',
+        'Append, add to the end, place at the end, put at the end, or tack onto the end of paragraph 1. The new text can be quoted: “Append to paragraph 1 the sentence \\"My name is Ken.\\"”.',
       ],
       [
         'Prepend',
-        'Prepend, add to the beginning, place at the start, or put at the beginning of paragraph 1.',
+        'Prepend, add to the beginning, place at the start, or put at the beginning of paragraph 1. The new text can be quoted too: “Prepend to the first paragraph the phrase \\"my name is Ken.\\"”.',
       ],
     ],
   },
@@ -181,6 +185,77 @@ export const COMMAND_GROUPS = [
     ],
   },
 ] as const
+
+// Keep the complete catalog searchable while presenting long entries as
+// task-oriented sections.
+export const COMMAND_DETAILS: Readonly<Record<string, readonly { label: string; text: string }[]>> = {
+  'Spoken punctuation': [
+    { label: 'Sentence marks', text: 'Say “period,” “comma,” “colon,” “semicolon,” “question mark,” “exclamation mark,” or “ellipsis.”' },
+    { label: 'Other marks', text: 'Say “apostrophe,” “asterisk,” “hyphen,” “dash,” “en dash,” or “em dash.”' },
+    { label: 'Parentheses and square brackets', text: 'Say “open parenthesis” or “open paren,” “close parenthesis” or “close paren,” “open bracket,” or “close bracket.”' },
+    { label: 'Angle brackets', text: 'Say “begin bracket” and “end bracket,” or use “open,” “close,” “begin,” or “end angle bracket.”' },
+    { label: 'Curly braces', text: 'Say “open brace,” “open curly brace,” or “open curly bracket”; use the corresponding “close” form for the other side.' },
+    { label: 'Layout', text: 'Say “new line” or “new paragraph.”' },
+  ],
+  Quotations: [
+    { label: 'Double quotes', text: 'Say “quote” or “quotation” at both ends. You can also say “begin speech” (or “again speech”) and “end speech”; “beginning speech” / “ending speech” and “begins speech” / “ends speech” work too.' },
+    { label: 'Single quotes', text: 'Say “single quote” or “single quotation” at both ends, or “begin single” and “end single.”' },
+    { label: 'Explicit markers', text: 'Use “open quote … close quote,” “open quotation mark … close quotation mark,” “open double quotation mark … close double quotation mark,” “open single quote … close single quote,” or “open single quotation mark … close single quotation mark.”' },
+  ],
+  'Open or close a wrapper pair in place': [
+    { label: 'One marker', text: 'Say “open quote the first sentence” or “close quote the first sentence.” Open inserts before the target; close inserts after it.' },
+    { label: 'Other targets', text: 'Try “open single quote the last sentence,” “open bracket the first paragraph,” or “close angle bracket the last paragraph.”' },
+    { label: 'Other markers', text: 'The same pattern works with parentheses, brackets, braces, angle brackets, and single or double quotation marks.' },
+  ],
+  'Wrap with quote marks or brackets': [
+    { label: 'A sentence or paragraph', text: 'Say “put quotation marks around the first paragraph,” “put single quotes around the first paragraph,” or “put angle brackets around the second sentence.”' },
+    { label: 'A range', text: 'Say “put single quotes from Start here to end there,” “put angle brackets between X and Y,” or “put quotations around X and Y.”' },
+    { label: 'Other wording', text: 'Try “quote the first paragraph,” “put the first paragraph in quotes,” or “add single quotes to the first paragraph.”' },
+    { label: 'Supported pairs', text: 'Double and single quotes, parentheses, square brackets, curly braces, and angle brackets.' },
+  ],
+  'Quoted insert or replace text': [
+    { label: 'Insert', text: 'Say “Insert after tolerable the sentence ‘My name is Ken.’” or “Insert before tolerable the sentence ‘My name is Ken.’”' },
+    { label: 'Replace', text: 'Say “Replace tolerable with the phrase ‘my name is Ken.’” The outer quotation marks delimit the new text; they are not inserted.' },
+    { label: 'Spoken enclosures', text: 'Commands inside the new text still work: “begin speech hello there end speech” inserts quoted speech. Single quotes, parentheses, brackets, braces, and angle brackets work too.' },
+  ],
+  Continue: [
+    { label: 'Format', text: 'Say “Continue the sentence ‘I look at the man from across the room’ with ‘And I decide to wave.’” You can also name a fragment, or say “continue from” or “continue after.”' },
+    { label: 'Result', text: 'The continuation joins the target with a comma: “I look at the man from across the room, and I decide to wave.” Existing quotes or brackets remain around the combined text.' },
+    { label: 'Casing and punctuation', text: 'The first ordinary word is lowercased; proper names and “I” keep their casing. A source ending in ?, !, …, or a combination such as !? keeps that exact ending on the joined sentence.' },
+    { label: 'Optional wording', text: 'Words like “the sentence,” “this phrase,” or “the word” can introduce the target or the continuation; the introducing words are not inserted.' },
+  ],
+  'About a sentence or part': [
+    { label: 'Describe a target', text: 'Say “delete the sentence about Erin unwinding,” “replace the part about Erin unwinding with she rests,” or “move the part about Erin unwinding to the end of the paragraph.”' },
+    { label: 'Continue or move', text: 'Try “continue the sentence about Erin unwinding with and then she rests,” or move text before, after, to the beginning, or to the end of a described sentence.' },
+    { label: 'Join', text: 'Say “join the sentence about Erin relaxing with the next,” “join the sentence about Maeve waiting with the previous,” or join two adjacent described sentences. Literal targets can be used for either operand.' },
+    { label: 'Safety', text: 'Uncertain or overlapping matches are flagged for review; unrelated ambiguous matches stop. Quote a literal target containing “about” to keep it exact.' },
+  ],
+  Split: [
+    { label: 'Paragraph', text: 'Say “split,” “break,” or “divide paragraph 1 after ‘The launch checklist is ready.’”' },
+    { label: 'Sentence', text: 'Say “split the sentence ‘To err is human; to forgive is divine’ before ‘to forgive.’” A fragment can identify the sentence or split point; “the sentence about X before/after Y” works too.' },
+    { label: 'Result and ambiguity', text: 'The two parts become separate sentences; a comma or semicolon at the split becomes a period, and the second sentence starts with a capital. Other terminal marks are preserved. If multiple locations match, you are asked to choose.' },
+  ],
+  Join: [
+    { label: 'Paragraphs', text: 'Say “join,” “merge,” or “combine paragraph 1 with the following paragraph.”' },
+    { label: 'Adjacent sentences', text: 'Say “join the sentence ‘Maeve waits’ with the sentence ‘Until it’s no longer.’” Fragments and “about” descriptions can identify either sentence; both must be adjacent in the same paragraph.' },
+    { label: 'A neighboring sentence', text: 'Say “join the sentence about Erin relaxing with the next” or “join the sentence ‘Maeve waits’ with the previous.” Multiple matches prompt a choice.' },
+    { label: 'Result', text: 'The first ending becomes a comma and the next ordinary word is lowercased; proper names and “I” keep their casing. The first sentence’s ?, !, …, or combination is inherited. A source wrapper remains around the source, not both sentences.' },
+  ],
+  'Glossary hint': [
+    { label: 'Format', text: 'Say “hint” or “clue” and a description after the term, immediately or later in the same sentence. For example: “two-door army clue Midland’s enemy.”' },
+    { label: 'Matching', text: 'Commas are optional. Synonyms, plurals, and inflected forms can match the hint; the earlier term must be uniquely identifiable by spelling, sound, or a confident semantic match.' },
+    { label: 'Safety', text: 'Ambiguous terms or explanation endpoints are left for review.' },
+  ],
+  'As in reference': [
+    { label: 'Format', text: 'Repeat a dictated term or a clear inflection after “as in”: “Jenga is my favorite, as in Jenga the game.” The repeated term can appear earlier in the same clause.' },
+    { label: 'Safety', text: 'A unique target and clear boundary are required; otherwise the wording remains for review. Use “hint” or “clue” for glossary descriptions.' },
+  ],
+  'Punctuation targets': [
+    { label: 'Position', text: 'Use “the second quote in paragraph 1” or “the last period in paragraph 1” with move, replace, insert, or delete.' },
+    { label: 'Relative target', text: 'Refer to “the quote after the phrase ‘this is very good.’”' },
+    { label: 'Range endpoint', text: 'Say “put quotations from ‘well, I guess’ to the ellipsis” when the punctuation mark is unique.' },
+  ],
+}
 
 function describeEditDestination(destination: EditTarget | undefined): string {
   if (!destination) return ''
@@ -2520,23 +2595,36 @@ export function setup(ctx: SpindleFrontendContext): () => void {
     floatingCommandButton.setAttribute('aria-expanded', String(!expanded))
     floatingCommandPanel.hidden = expanded
   }
+  const commandOpenBeforeSearch = new Map<HTMLDetailsElement, boolean>()
   const handleCommandSearch = () => {
     const query = floatingCommandSearch.value.trim().toLocaleLowerCase()
     for (const item of floatingCommandPanel.querySelectorAll<HTMLElement>('[data-command-item]')) {
-      item.hidden = !!query && !item.textContent?.toLocaleLowerCase().includes(query)
+      const category = item.closest('[data-command-group]')?.querySelector('summary')?.textContent?.toLocaleLowerCase() ?? ''
+      item.hidden = !!query && !category.includes(query) && !item.textContent?.toLocaleLowerCase().includes(query)
     }
     for (const group of floatingCommandPanel.querySelectorAll<HTMLElement>(
       '[data-command-group]',
     )) {
       group.hidden = !group.querySelector('[data-command-item]:not([hidden])')
     }
+    for (const details of floatingCommandPanel.querySelectorAll<HTMLDetailsElement>('details')) {
+      if (query) {
+        if (!commandOpenBeforeSearch.has(details)) commandOpenBeforeSearch.set(details, details.open)
+        details.open = !details.hidden
+      } else if (commandOpenBeforeSearch.has(details)) {
+        details.open = commandOpenBeforeSearch.get(details)!
+        commandOpenBeforeSearch.delete(details)
+      }
+    }
+    const empty = floatingCommandPanel.querySelector<HTMLElement>('[data-command-empty]')
+    if (empty) empty.hidden = !!floatingCommandPanel.querySelector('[data-command-item]:not([hidden])')
   }
   const floatingFocusables = (): HTMLElement[] =>
     Array.from(
       floatingWidget.root.querySelectorAll<HTMLElement>(
-        'button, input, textarea, select, a[href], [tabindex]:not([tabindex="-1"])',
+        'button, input, textarea, select, summary, a[href], [tabindex]:not([tabindex="-1"])',
       ),
-    ).filter((element) => !element.hasAttribute('disabled') && !element.closest('[hidden]'))
+    ).filter((element) => !element.hasAttribute('disabled') && !element.closest('[hidden]') && !element.parentElement?.closest('details:not([open])'))
   const handleFloatingFocusTrap = (event: KeyboardEvent) => {
     if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return
     if (!floatingWidget.isVisible()) return
@@ -3161,17 +3249,22 @@ function clearDraftBackup(chatId: string): void {
 function floatingMarkup(): string {
   const commands = COMMAND_GROUPS.map(
     (group) => `
-      <section data-command-group>
-        <h4>${group.title}</h4>
-        <ul>
+      <details class="jt-command-group" data-command-group>
+        <summary><span>${group.title}</span><span class="jt-command-count">${group.examples.length} topics</span></summary>
+        <div class="jt-command-topics">
           ${group.examples
             .map(
-              ([activation, example]) =>
-                `<li data-command-item><strong>${activation}</strong>: ${example}</li>`,
+              ([activation, example]) => {
+                const sections = COMMAND_DETAILS[activation]
+                const content = sections
+                  ? `<ul class="jt-command-explanations">${sections.map(({ label, text }) => `<li><strong>${label}</strong><span>${text}</span></li>`).join('')}</ul><span hidden>${example}</span>`
+                  : `<p>${example}</p>`
+                return `<details class="jt-command-item" data-command-item><summary>${activation}</summary>${content}</details>`
+              },
             )
             .join('')}
-        </ul>
-      </section>`,
+        </div>
+      </details>`,
   ).join('')
   return `
     <aside class="jt-shell jt-floating" aria-label="JarvisType floating composer">
@@ -3206,6 +3299,8 @@ function floatingMarkup(): string {
           </div>
           <section id="jt-command-panel" data-command-panel hidden aria-label="Available voice edit commands">
             <label class="jt-form-grid">Search commands<input type="search" placeholder="Search commands or examples" data-command-search></label>
+            <p class="jt-command-help">Choose a category, then a topic for examples and details. Search covers the full list.</p>
+            <p class="jt-empty" data-command-empty hidden>No commands match your search.</p>
             <div class="jt-command-list">${commands}</div>
           </section>
         </div>
@@ -3312,7 +3407,21 @@ function shellMarkup(): string {
       .jt-decision__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
       .jt-decision__actions [data-proposal-accept], .jt-decision__actions [data-edit-accept] { border-color: #d69e2e; background: color-mix(in srgb, #d69e2e 18%, transparent); }
       .jt-command-list { display: grid; gap: .75rem; margin-top: .65rem; }
-      .jt-command-list ul { display: grid; gap: .4rem; margin: .35rem 0 0; padding-left: 1.2rem; }
+      .jt-command-help { margin-top: .5rem !important; opacity: .75; font-size: .85rem; line-height: 1.45; }
+      .jt-floating .jt-command-group { padding: .7rem .8rem; }
+      .jt-command-group > summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; list-style: none; }
+      .jt-command-group > summary::-webkit-details-marker { display: none; }
+      .jt-command-group > summary > span:first-child::before { content: '▸ '; }
+      .jt-command-group[open] > summary > span:first-child::before { content: '▾ '; }
+      .jt-command-count { font-size: .75rem; font-weight: 400; opacity: .7; white-space: nowrap; }
+      .jt-command-topics { display: grid; gap: .4rem; margin-top: .65rem; }
+      .jt-floating .jt-command-item { border-color: transparent; background: color-mix(in srgb, currentColor 5%, transparent); padding: .55rem .65rem; }
+      .jt-command-item > summary { font-size: .9rem; }
+      .jt-command-item > p { margin: .55rem 0 .1rem !important; line-height: 1.6; overflow-wrap: anywhere; }
+      .jt-command-explanations { display: grid; gap: .7rem; padding: 0; margin: .7rem 0 .15rem; list-style: none; }
+      .jt-command-explanations li { display: grid; gap: .2rem; line-height: 1.5; overflow-wrap: anywhere; }
+      .jt-command-explanations li strong { font-size: .82rem; }
+      .jt-command-list summary:focus-visible { outline: 2px solid #d69e2e; outline-offset: 3px; }
       .jt-empty { opacity: .65; font-style: italic; }
       .jt-shell [hidden] { display: none !important; }
       [data-state="ready"] { color: #38a169; }

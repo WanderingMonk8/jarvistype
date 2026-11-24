@@ -26,6 +26,7 @@ import {
   setDebugEnabled,
 } from './domain/debug'
 import {
+  attachedRangeEnd,
   executeEditPlan,
   executeSequentialEditPlan,
   findPunctuationInsensitiveMatch,
@@ -73,7 +74,7 @@ import {
   type GlossaryState,
 } from './domain/glossary'
 import { opensInsideDoubleQuote, repairDeterministicGrammar } from './domain/grammar'
-import { areSpeechPhoneticNeighbors } from './domain/phonetics'
+import { areSpeechPhoneticNeighbors, areSpeechVowelGlideNeighbors } from './domain/phonetics'
 import { WRAPPER_FAMILIES, resolveWrapperFamily, WRAPPER_TOKEN_PATTERN } from './domain/wrapper-families'
 import type { DeterministicGrammarOptions } from './domain/grammar'
 import {
@@ -1770,6 +1771,12 @@ function parseDeterministicEditPlan(
   if (deterministicPlan) return finalizeInterpretedPlan(instructionTranscript, deterministicPlan)
   const inlineInsertion = parseDeterministicInlineInsertion(instructionTranscript, session)
   if (inlineInsertion) return finalizeInterpretedPlan(instructionTranscript, inlineInsertion)
+  const paragraphAppendPrepend = parseDeterministicParagraphAppendPrepend(
+    instructionTranscript,
+    session,
+  )
+  if (paragraphAppendPrepend)
+    return finalizeInterpretedPlan(instructionTranscript, paragraphAppendPrepend)
   const referentialPlan = parseDeterministicReferentialReplacement(instructionTranscript, session)
   if (referentialPlan) return referentialPlan
   const qualifiedReferencePlan = parseDeterministicQualifiedAsInReplacement(
@@ -2695,6 +2702,10 @@ async function interpretEditInstruction(
         {
           role: 'system',
           content: 'When asked to put quotation marks from one target to another, wrap the entire continuous range with exactly one opening and one closing quotation mark, even if it contains multiple sentences. Do not quote each sentence separately. The closing quotation belongs after punctuation attached to the end target.',
+        },
+        {
+          role: 'system',
+          content: 'When the instruction quotes a new payload, as in “insert after X the sentence "Y"” or “replace X with the phrase "Y"”, the surrounding quotation marks delimit the payload and are not part of operation.text. Spoken enclosure and punctuation commands inside those marks, such as “begin speech … end speech” or “open single quote … close single quote”, still apply to the payload and must be preserved for the application to normalize; the quotes the speaker dictated around those commands remain the payload delimiters.',
         },
         {
           role: 'system',
@@ -3729,9 +3740,9 @@ function parseDeterministicInlineInsertion(
   const match = instructionTranscript
     .trim()
     .match(
-      /^(?:insert|add|place|put)\s+(before|after)\s+(?:the\s+)?(?:sentence|phrase|words?|text)\s+(.+?)\s+(?:with|using)\s+([\s\S]+)$/iu,
+      /^(?:insert|add|place|put)\s+(before|after)\s+(?:the\s+)?(?:sentences?|phrase|words?|text)\s+(.+?)\s+(?:with|using)\s+([\s\S]+)$/iu,
     ) ?? instructionTranscript.trim().match(
-      /^(?:insert|add|place|put)\s+(before|after)\s+(.+?)\s+the\s+(?:phrase|words?|text)\b\s*[,;:]?\s+([\s\S]+)$/iu,
+      /^(?:insert|add|place|put)\s+(before|after)\s+(.+?)\s+the\s+(?:sentences?|phrase|words?|text)\b\s*[,;:]?\s+([\s\S]+)$/iu,
     )
   if (!match) return null
   const target = unwrapEditArgument(stripUnquotedEditArgumentLabel((match[2] ?? '').replace(/[,;:]\s*$/u, '')))
@@ -3748,6 +3759,76 @@ function parseDeterministicInlineInsertion(
         type: match[1]!.toLocaleLowerCase() === 'before' ? 'insert_before' : 'insert_after',
         target: { exactText: targetText },
         text: insertion,
+      },
+    ],
+  })
+}
+
+function parseDeterministicParagraphAppendPrepend(
+  instructionTranscript: string,
+  session: PersistedDraftSession,
+): EditPlan | null {
+  if (/[\r\n;]/u.test(instructionTranscript) || /\bas\s+in\b/iu.test(instructionTranscript))
+    return null
+  const trimmed = instructionTranscript.trim().replace(/[.!?]+$/u, '').trim()
+  const ordinalToken =
+    '(?:\\d+(?:st|nd|rd|th)?|one|first|two|second|three|third|four|fourth|five|fifth|six|sixth|seven|seventh|eight|eighth|nine|ninth|ten|tenth|last|final|penultimate|second[- ]to[- ]last)'
+  const paragraphTarget = `(?:paragraph(?:\\s+number)?\\s+(?<paragraphNumber>${ordinalToken})|(?:the\\s+)?(?<paragraphOrdinal>${ordinalToken})\\s+paragraph)`
+  const payloadLabel = `(?:(?:the|this|that)\\s+)?(?:sentences?|phrase|words?|text|part|fragment)\\s*[:,]?\\s*`
+  const says = `(?:that\\s+says\\s*[:,]?\\s*)?`
+  const explicitDirection = trimmed.match(
+    new RegExp(
+      `^(?:append|prepend|add|place|put|tack)\\s+(?:on\\s+)?(?:to|at|onto)\\s+(?:the\\s+)?(?<direction>end(?:ing)?|begin(?:ning)?|start)(?:\\s+of)?\\s+${paragraphTarget}\\s+${says}${payloadLabel}?(?<payload>[\\s\\S]+)$`,
+      'iu',
+    ),
+  )
+  const bareVerb = explicitDirection
+    ? null
+    : trimmed.match(
+        new RegExp(
+          `^(?<verb>append|prepend|tack)\\s+(?:on\\s+)?(?:to|at|onto)?\\s*(?:the\\s+)?(?<direction>end(?:ing)?|begin(?:ning)?|start)?(?:\\s+of)?\\s*${paragraphTarget}\\s+${says}${payloadLabel}?(?<payload>[\\s\\S]+)$`,
+          'iu',
+        ),
+      )
+  const payloadFirst = explicitDirection || bareVerb
+    ? null
+    : trimmed.match(
+        new RegExp(
+          `^(?<verb>append|prepend|add|place|put|tack)\\s+${payloadLabel}?(?<payload>[\\s\\S]+?)\\s+(?:to|at|onto)\\s+(?:the\\s+)?(?<direction>end(?:ing)?|begin(?:ning)?|start)?(?:\\s+of\\s+)?${paragraphTarget}$`,
+          'iu',
+        ),
+      )
+  const match = explicitDirection ?? bareVerb ?? payloadFirst
+  if (!match) return null
+  const paragraphOrdinal = parseParagraphOrdinalToken(
+    match.groups?.paragraphNumber ?? match.groups?.paragraphOrdinal,
+    session.paragraphs.length,
+  )
+  if (
+    paragraphOrdinal === null ||
+    paragraphOrdinal < 1 ||
+    paragraphOrdinal > session.paragraphs.length
+  )
+    return null
+  const payload = unwrapEditArgument(stripUnquotedEditArgumentLabel(
+    (match.groups?.payload ?? '').trim().replace(/^[,;:]?\s*/u, ''),
+  ))
+  if (!payload) return null
+  const direction = (match.groups?.direction ?? '').toLocaleLowerCase()
+  const verb = (match.groups?.verb ?? '').toLocaleLowerCase()
+  const append = direction
+    ? /^end(?:ing)?$/u.test(direction)
+    : !/^prepend$/u.test(verb)
+  return parseEditPlan({
+    schemaVersion: 2,
+    draftVersion: session.draftVersion,
+    explanation: `${append ? 'Append' : 'Prepend'} the dictated text to paragraph ${paragraphOrdinal}.`,
+    operations: [
+      {
+        id: 'deterministic-paragraph-append-prepend',
+        type: append ? 'append' : 'prepend',
+        target: { paragraphOrdinal },
+        text: payload,
       },
     ],
   })
@@ -4173,10 +4254,14 @@ function parseDeterministicQuotationRange(
       }
     }
     if (endIndex < startIndex) return null
-    const endTerminal = session.cleanText
-      .slice(endIndex + endText.length)
-      .match(/^[\p{P}]+/u)?.[0]
-    const effectiveEndText = endTerminal ? `${endText}${endTerminal}` : endText
+    const paragraphBreak = session.cleanText.indexOf('\n\n', endIndex)
+    const paragraphEnd = paragraphBreak === -1 ? session.cleanText.length : paragraphBreak
+    const enclosedEnd = attachedRangeEnd(
+      session.cleanText,
+      endIndex + endText.length,
+      paragraphEnd,
+    )
+    const effectiveEndText = session.cleanText.slice(endIndex, enclosedEnd)
     const endOccurrence =
       countExactOccurrences(session.cleanText.slice(0, endIndex), effectiveEndText) + 1
     closeOperation = {
@@ -4472,7 +4557,10 @@ function isSentencePositionTarget(value: string): boolean {
 function stripUnquotedEditArgumentLabel(value: string): string {
   const trimmed = value.trim()
   if (/^["'“‘]/u.test(trimmed)) return trimmed
-  return trimmed.replace(/^(?:the\s+)?(?:word|words|phrase)\s*[:,]?\s+/iu, '')
+  return trimmed.replace(
+    /^(?:(?:the|this|that)\s+)?(?:sentences?|word|words|phrase|text|part|fragment)\s*[:,]?\s+/iu,
+    '',
+  )
 }
 
 function adoptUnambiguousDraftCasing(
@@ -5612,7 +5700,9 @@ async function resolveGlossaryHintReferences(
       const parenthesizedHint = explicitHint && /^\s*[,;:.!?]?\s*\((?:hint|clue)\b/iu.test(cueText)
       const priorSentenceEnding = explicitHint ? cueText.match(/^\s*([.!?])/u)?.[1] : undefined
       const afterMatch = input.slice(match.index! + match[0].length)
-      const singleSentenceBoundary = !match[2]!.includes(',') && (parenthesizedHint ? /^\)[.!?]/u.test(afterMatch) : /^[.!?]/u.test(afterMatch))
+      // A closing parenthesis already bounds the clarification, even when the
+      // dictated sentence continues after it without terminal punctuation.
+      const singleSentenceBoundary = !match[2]!.includes(',') && (parenthesizedHint ? /^\)/u.test(afterMatch) : /^[.!?]/u.test(afterMatch))
       const scored = candidates.filter((candidate) => candidate.matchIndex === mi).map((candidate) => {
         const boundaryAnswer = result.answers[candidate.id]
         const semanticAnswer = result.answers[candidate.semanticId]
@@ -5626,7 +5716,15 @@ async function resolveGlossaryHintReferences(
         const confirmedCanonicalCommand = singleSentenceBoundary && alreadyCanonical && semanticScore >= 0.8 && commandScore >= 0.9
         const combinedEvidence = singleSentenceBoundary && phonetic && semanticScore >= 0.9 && commandScore >= 0.55
         const nearHint = hasNearIdenticalHintWording(candidate.explanation, candidate.hint)
-        const explicitHintMatch = explicitHint && singleSentenceBoundary && (semanticScore >= 0.9 || nearHint)
+        const competingBoundaries = candidates.filter((other) => other.matchIndex === mi && other.boundary !== candidate.boundary)
+        const competingBoundaryScore = Math.max(0, ...competingBoundaries.map((other) => {
+          const answer = result.answers[other.id]
+          return answer?.type === 'noul' && Number.isFinite(answer.noul) ? answer.noul : 0
+        }))
+        const commaBoundary = !parenthesizedHint && match[2]![candidate.boundary] === ',' && boundaryScore >= 0.8 && boundaryScore - competingBoundaryScore >= 0.15 && commandScore >= 0.55
+        const completeParenthesis = parenthesizedHint && /^\)/u.test(afterMatch) && candidate.boundary === match[2]!.trimEnd().length
+        const candidateBoundary = singleSentenceBoundary || commaBoundary || completeParenthesis
+        const explicitHintMatch = explicitHint && candidateBoundary && (semanticScore >= 0.9 || nearHint)
         recordDebug(userId, 'glossary.hint.candidate', `id=${candidate.id} semantic=${semanticScore.toFixed(3)} boundary=${boundaryScore.toFixed(3)} command=${commandScore.toFixed(3)} phonetic=${phonetic ? 'yes' : 'no'}`)
         return { candidate, boundaryScore, semanticScore, commandScore, phonetic, score: explicitHint ? (explicitHintMatch ? (nearHint ? 1 : semanticScore) : 0) : boundaryScore >= 0.9 || strongHintWithSingleBoundary || confirmedCanonicalCommand || combinedEvidence ? Math.max(semanticScore, phonetic ? 1 : 0) : 0 }
       }).sort((a, b) => b.score - a.score)
@@ -5639,7 +5737,7 @@ async function resolveGlossaryHintReferences(
       const explanationStart = match.index! + match[0].length - match[2]!.length
       let end = explanationStart + best.candidate.boundary
       if (input[end] === ',') end++
-      if (parenthesizedHint && input[end] === ')') end++
+      if (parenthesizedHint) end += input.slice(end).match(/^[ \t]*\)/u)?.[0].length ?? 0
       if (priorSentenceEnding && /[.!?]/u.test(input[end] ?? '')) end++
       const cueStart = match.index! + match[1]!.length
       {
@@ -5648,7 +5746,7 @@ async function resolveGlossaryHintReferences(
         const terms = [best.candidate.canonical, ...best.candidate.variants]
         const hits = [...input.slice(boundary, cueStart).matchAll(/[\p{L}\p{M}][\p{L}\p{M}'’-]*/gu)]
           .map((word) => ({ start: boundary + word.index!, end: boundary + word.index! + word[0].length, word: word[0] }))
-          .filter((word) => terms.some((term) => term.toLocaleLowerCase() === word.word.toLocaleLowerCase() || areSpeechPhoneticNeighbors(term, word.word)))
+          .filter((word) => terms.some((term) => term.toLocaleLowerCase() === word.word.toLocaleLowerCase() || areSpeechPhoneticNeighbors(term, word.word) || (explicitHint && areSpeechVowelGlideNeighbors(term, word.word))))
         recordDebug(userId, 'glossary.hint.resolve', `explicit=${explicitHint ? 'yes' : 'no'} localHits=${hits.length}`)
         if (hits.length > 1) {
           recordDebug(userId, 'glossary.hint.resolve', 'outcome=multiple-local-hits')

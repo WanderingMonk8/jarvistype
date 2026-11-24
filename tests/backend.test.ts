@@ -1845,6 +1845,68 @@ test('finds a unique delayed hinted term in the current clause', async () => {
   }
 })
 
+test('resolves short vowel-glide name errors only with a unique explicit hint', async () => {
+  const userId = 'glide-hint-user'
+  const chatId = 'glide-hint-chat'
+  activeChatId = chatId
+  decisionsEnabled = true
+  await dispatch({ protocolVersion: PROTOCOL_VERSION, type: 'glossary.upsert.request', requestId: 'glide-hint-entry', canonical: 'Nao', variants: ['N-A-O'], hint: 'my sister', scope: 'global' }, userId)
+  await seedDraft(userId, chatId, '')
+  hintSemanticDecision = () => 0.97
+  hintBoundaryDecision = () => 0.8
+  hintCommandDecision = () => 0.57
+  hintSpanDecision = () => 0.1
+  for (const [index, raw, expected] of [
+    [0, 'I watch now rushing out the door, hint, my sister.', 'I watch Nao rushing out the door.'],
+    [1, 'I watch now rushing out the door.', 'I watch now rushing out the door.'],
+    [2, 'I know now rushing out the door, hint, my sister.', 'I know now rushing out the door, hint, my sister.'],
+    [3, 'I watched now rushing out the door (hint: my sister) before I even get a chance to say good morning.', 'I watched Nao rushing out the door before I even get a chance to say good morning.'],
+    [4, 'I watched Nao rushing out the door (hint: my sister) before I even get a chance to say good morning.', 'I watched Nao rushing out the door before I even get a chance to say good morning.'],
+    [5, 'I watched now rushing out the door (hint: my sister ).', 'I watched Nao rushing out the door.'],
+    [6, 'I watched now rushing out the door (hint: my sister before I could speak.', 'I watched now rushing out the door (hint: my sister before I could speak.'],
+    [7, 'I know now rushing out the door (hint: my sister) before I could speak.', 'I know now rushing out the door (hint: my sister) before I could speak.'],
+    [8, 'I watched now rushing out the door (hint: my sister), before I could speak.', 'I watched Nao rushing out the door, before I could speak.'],
+    [9, 'I watched now rushing out the door (hint: my sister)', 'I watched Nao rushing out the door'],
+  ] as const) {
+    responses.length = 0
+    await dispatch(recordingAppendRequest(chatId, `glide-hint-${index}`, 1, raw), userId)
+    const response = responses.at(-1)?.payload
+    assert.equal(response?.type, 'transcript.normalization.response')
+    if (response?.type === 'transcript.normalization.response') assert.equal(response.proposal.candidateText, expected)
+  }
+})
+
+test('prunes clearly bounded hints within prose and in separate sentences', async () => {
+  const userId = 'hint-boundary-prose-user'
+  const chatId = 'hint-boundary-prose-chat'
+  activeChatId = chatId
+  decisionsEnabled = true
+  await dispatch({ protocolVersion: PROTOCOL_VERSION, type: 'glossary.upsert.request', requestId: 'hint-boundary-prose-entry', canonical: 'Nao', variants: ['N-A-O'], hint: 'my sister', scope: 'global' }, userId)
+  await seedDraft(userId, chatId, '')
+  hintSemanticDecision = (id) => id.endsWith('_0') ? 0.973 : 0.67
+  hintBoundaryDecision = (id) => id.endsWith('_0') ? 0.83 : 0.221
+  hintCommandDecision = () => 0.649
+  for (const [index, raw, expected] of [
+    [0, 'I watch now rushing out the door, hint: my sister, before I even get a chance to say good morning.', 'I watch Nao rushing out the door before I even get a chance to say good morning.'],
+    [1, 'I watch now rushing out the door. Hint: my sister. Before I get a chance to say good morning.', 'I watch Nao rushing out the door. Before I get a chance to say good morning.'],
+    [2, 'I watch now rushing out the door (hint: my sister) before I get a chance to say good morning.', 'I watch Nao rushing out the door before I get a chance to say good morning.'],
+  ] as const) {
+    responses.length = 0
+    await dispatch(recordingAppendRequest(chatId, `hint-boundary-prose-${index}`, 1, raw), userId)
+    const response = responses.at(-1)?.payload
+    assert.equal(response?.type, 'transcript.normalization.response')
+    if (response?.type === 'transcript.normalization.response') assert.equal(response.proposal.candidateText, expected)
+  }
+
+  hintBoundaryDecision = (id) => id.endsWith('_0') ? 0.83 : 0.76
+  const ambiguous = 'I watch now rushing out the door, hint: my sister, before I get a chance to say good morning.'
+  responses.length = 0
+  await dispatch(recordingAppendRequest(chatId, 'hint-boundary-prose-ambiguous', 1, ambiguous), userId)
+  const response = responses.at(-1)?.payload
+  assert.equal(response?.type, 'transcript.normalization.response')
+  if (response?.type === 'transcript.normalization.response') assert.equal(response.proposal.candidateText, ambiguous)
+})
+
 test('uses Jev to locate a semantically identified hint term when phonetic matching fails', async () => {
   const userId = 'semantic-hint-span-user'
   const chatId = 'semantic-hint-span-chat'
@@ -2953,6 +3015,121 @@ test('deletes a dictated inclusive passage across paragraphs without provider in
   assert.equal(generationRequests.length, 0)
 })
 
+test('inserts and replaces with quoted sentence or phrase payloads', async () => {
+  const cases: Array<[string, string, string]> = [
+    ['It is tolerable.', 'Insert after tolerable the sentence "My name is Ken."', 'It is tolerable. My name is Ken.'],
+    ['It is tolerable.', 'Insert after tolerable the sentence, "My name is Ken."', 'It is tolerable. My name is Ken.'],
+    ['It is tolerable.', 'Insert after tolerable the phrase "my name is Ken."', 'It is tolerable. My name is Ken.'],
+    ['It is tolerable.', "Insert after tolerable the phrase 'hello there'", 'It is tolerable hello there.'],
+    ['It is tolerable.', 'Insert after tolerable the sentence "don\'t stop."', "It is tolerable. Don't stop."],
+    ['It is tolerable.', 'Insert after tolerable the sentence “hello there”', 'It is tolerable hello there.'],
+    ['It is tolerable.', 'Replace tolerable with the sentence "my name is Ken."', 'It is my name is Ken.'],
+    ['It is tolerable.', 'Replace the phrase tolerable with the sentence "my name is Ken."', 'It is my name is Ken.'],
+    ['It is tolerable.', 'Replace the sentence "It is tolerable." with the sentence "It is fine."', 'It is fine.'],
+    ['Before. It is tolerable. After.', 'Replace the second sentence with the sentence "It is fine."', 'Before. It is fine. After.'],
+  ]
+  for (const [index, [draft, instructionTranscript, expected]] of cases.entries()) {
+    const userId = `quoted-payload-user-${index}`
+    const chatId = `quoted-payload-chat-${index}`
+    activeChatId = chatId
+    await seedDraft(userId, chatId, draft)
+    responses.length = 0
+    generationRequests.length = 0
+    await dispatch({ protocolVersion: PROTOCOL_VERSION, type: 'edit.interpret.request', requestId: `quoted-payload-${index}`, operationId: `quoted-payload-op-${index}`, chatId, expectedVersion: 1, instructionTranscript }, userId)
+    const response = responses.at(-1)?.payload
+    assert.equal(response?.type, 'edit.proposal.response', JSON.stringify({ draft, instructionTranscript, response }))
+    if (response?.type === 'edit.proposal.response')
+      assert.equal(response.proposal.afterText, expected, instructionTranscript)
+    assert.equal(generationRequests.length, 0, instructionTranscript)
+  }
+})
+
+test('inserts quoted payloads before a target', async () => {
+  const cases: Array<[string, string, string]> = [
+    ['It is tolerable.', 'Insert before tolerable the sentence "My name is Ken."', 'It is My name is Ken. Tolerable.'],
+    ['It is tolerable.', 'Insert before tolerable the phrase "my name is Ken."', 'It is my name is Ken. Tolerable.'],
+    ['It is tolerable.', 'Insert before tolerable the sentence "begin speech hello there end speech"', 'It is “Hello there” tolerable.'],
+    ['It is tolerable.', 'Insert before tolerable the sentence "open single quote hello close single quote"', 'It is ‘Hello’ tolerable.'],
+    ['It is tolerable.', 'Insert before the phrase tolerable using the phrase "my name is Ken."', 'It is my name is Ken. Tolerable.'],
+    ['It is tolerable.', 'Add before tolerable the sentence "My name is Ken."', 'It is My name is Ken. Tolerable.'],
+    ['It is tolerable.', 'Put before tolerable the sentence "My name is Ken."', 'It is My name is Ken. Tolerable.'],
+    ['She waits.', 'Insert before She the sentence "Before that,"', 'Before that, she waits.'],
+  ]
+  for (const [index, [draft, instructionTranscript, expected]] of cases.entries()) {
+    const userId = `insert-before-quoted-user-${index}`
+    const chatId = `insert-before-quoted-chat-${index}`
+    activeChatId = chatId
+    await seedDraft(userId, chatId, draft)
+    responses.length = 0
+    generationRequests.length = 0
+    await dispatch({ protocolVersion: PROTOCOL_VERSION, type: 'edit.interpret.request', requestId: `insert-before-quoted-${index}`, operationId: `insert-before-quoted-op-${index}`, chatId, expectedVersion: 1, instructionTranscript }, userId)
+    const response = responses.at(-1)?.payload
+    assert.equal(response?.type, 'edit.proposal.response', JSON.stringify({ draft, instructionTranscript, response }))
+    if (response?.type === 'edit.proposal.response')
+      assert.equal(response.proposal.afterText, expected, instructionTranscript)
+    assert.equal(generationRequests.length, 0, instructionTranscript)
+  }
+})
+
+test('appends and prepends quoted payloads to a paragraph', async () => {
+  const cases: Array<[string, string]> = [
+    ['Append to paragraph 1 the sentence "My name is Ken."', 'First paragraph. My name is Ken.\n\nSecond paragraph.'],
+    ['Append to the first paragraph the phrase "my name is Ken."', 'First paragraph. My name is Ken.\n\nSecond paragraph.'],
+    ['Append the sentence "My name is Ken." to paragraph 1', 'First paragraph. My name is Ken.\n\nSecond paragraph.'],
+    ['Add to the end of paragraph 1 the sentence "My name is Ken."', 'First paragraph. My name is Ken.\n\nSecond paragraph.'],
+    ['Tack onto the end of paragraph 1 the phrase "my name is Ken."', 'First paragraph. My name is Ken.\n\nSecond paragraph.'],
+    ['Prepend to paragraph 1 the sentence "My name is Ken."', 'My name is Ken. First paragraph.\n\nSecond paragraph.'],
+    ['Prepend to the first paragraph the phrase "my name is Ken."', 'My name is Ken. First paragraph.\n\nSecond paragraph.'],
+    ['Prepend the phrase "my name is Ken" to paragraph 1', 'My name is Ken first paragraph.\n\nSecond paragraph.'],
+    ['Add to the beginning of paragraph 1 the sentence "My name is Ken."', 'My name is Ken. First paragraph.\n\nSecond paragraph.'],
+    ['Prepend to paragraph 2 the sentence "open bracket hello close bracket"', 'First paragraph.\n\n[Hello] second paragraph.'],
+    ['Append to paragraph 2 the sentence "begin speech hello there end speech"', 'First paragraph.\n\nSecond paragraph. “Hello there”'],
+  ]
+  for (const [index, [instructionTranscript, expected]] of cases.entries()) {
+    const userId = `paragraph-append-quoted-user-${index}`
+    const chatId = `paragraph-append-quoted-chat-${index}`
+    activeChatId = chatId
+    await seedDraft(userId, chatId, 'First paragraph.\n\nSecond paragraph.')
+    responses.length = 0
+    generationRequests.length = 0
+    await dispatch({ protocolVersion: PROTOCOL_VERSION, type: 'edit.interpret.request', requestId: `paragraph-append-quoted-${index}`, operationId: `paragraph-append-quoted-op-${index}`, chatId, expectedVersion: 1, instructionTranscript }, userId)
+    const response = responses.at(-1)?.payload
+    assert.equal(response?.type, 'edit.proposal.response', JSON.stringify({ instructionTranscript, response }))
+    if (response?.type === 'edit.proposal.response')
+      assert.equal(response.proposal.afterText, expected, instructionTranscript)
+    assert.equal(generationRequests.length, 0, instructionTranscript)
+  }
+})
+
+test('quoted payloads run every paired enclosure command', async () => {
+  const cases: Array<[string, string]> = [
+    ['Insert after tolerable the sentence "open single quote hello close single quote"', 'It is tolerable ‘Hello’.'],
+    ['Insert after tolerable the sentence "open quotation mark hello close quotation mark"', 'It is tolerable “Hello”.'],
+    ['Insert after tolerable the sentence "begin speech hello there end speech"', 'It is tolerable “Hello there”.'],
+    ['Insert after tolerable the sentence "open parenthesis hello close parenthesis"', 'It is tolerable (hello).'],
+    ['Insert after tolerable the sentence "open bracket hello close bracket"', 'It is tolerable [hello].'],
+    ['Insert after tolerable the sentence "open brace hello close brace"', 'It is tolerable {hello}.'],
+    ['Insert after tolerable the sentence "open angle bracket hello close angle bracket"', 'It is tolerable <hello>.'],
+    ['Replace tolerable with the sentence "begin speech hello there end speech"', 'It is “hello there”.'],
+    ['Replace tolerable with the sentence open bracket hello close bracket', 'It is [hello].'],
+    ['Replace tolerable with the sentence open brace hello close brace', 'It is {hello}.'],
+  ]
+  for (const [index, [instructionTranscript, expected]] of cases.entries()) {
+    const userId = `quoted-payload-enclosure-user-${index}`
+    const chatId = `quoted-payload-enclosure-chat-${index}`
+    activeChatId = chatId
+    await seedDraft(userId, chatId, 'It is tolerable.')
+    responses.length = 0
+    generationRequests.length = 0
+    await dispatch({ protocolVersion: PROTOCOL_VERSION, type: 'edit.interpret.request', requestId: `quoted-payload-enclosure-${index}`, operationId: `quoted-payload-enclosure-op-${index}`, chatId, expectedVersion: 1, instructionTranscript }, userId)
+    const response = responses.at(-1)?.payload
+    assert.equal(response?.type, 'edit.proposal.response', JSON.stringify({ instructionTranscript, response }))
+    if (response?.type === 'edit.proposal.response')
+      assert.equal(response.proposal.afterText, expected, instructionTranscript)
+    assert.equal(generationRequests.length, 0, instructionTranscript)
+  }
+})
+
 test('parses target-first insertion with a dictated phrase label', async () => {
   const examples = [
     ['It is tolerable.', 'Insert after tolerable the phrase, my name is Ken.', 'It is tolerable. My name is Ken.'],
@@ -3399,6 +3576,7 @@ test('resolves about join commands and executes inline sentence merges', async (
 
 test('resolves about sentence and phrase continue commands with descriptive about targets', async () => {
   const examples = [
+    ['“She is too busy to worry about that,”', 'Continue the sentence about being too busy with and she will return.', 0, '“She is too busy to worry about that, and she will return.”'],
     ['Erin unwinds herself. Maeve waits.', 'Continue the sentence about Erin relaxing with and then she slouches.', 0, 'Erin unwinds herself, and then she slouches. Maeve waits.'],
     ['Erin unwinds herself. Maeve waits.', 'Continue the phrase about Erin relaxing with and then she slouches.', 0, 'Erin unwinds herself, and then she slouches. Maeve waits.'],
     ['Erin unwinds herself. Maeve waits.', 'Continue from the sentence about Erin relaxing with And then she slouches.', 0, 'Erin unwinds herself, and then she slouches. Maeve waits.'],
@@ -3782,6 +3960,83 @@ test('quotes a spoken range including its attached punctuation run', async () =>
   const proposal = responses.at(-1)?.payload
   assert.equal(proposal?.type, 'edit.proposal.response')
   if (proposal?.type === 'edit.proposal.response') assert.equal(proposal.proposal.afterText, 'She says “hello, then goodbye?!” Next.')
+})
+
+test('closes a quotation range at the end target when the sentence continues', async () => {
+  const cases: Array<[string, string, string]> = [
+    ['Before. Alpha beta gamma. After.', 'Put quotations from alpha to beta.', 'Before. “Alpha beta” gamma. After.'],
+    ['Before. Alpha beta, gamma. After.', 'Put quotations from alpha to beta.', 'Before. “Alpha beta,” gamma. After.'],
+    ['Before. Alpha beta; gamma. After.', 'Put quotations from alpha to beta.', 'Before. “Alpha beta”; gamma. After.'],
+    ['Before. Alpha beta: gamma. After.', 'Put quotations from alpha to beta.', 'Before. “Alpha beta”: gamma. After.'],
+    ['Before. Alpha beta — gamma. After.', 'Put quotations from alpha to beta.', 'Before. “Alpha beta” — gamma. After.'],
+    ['Before. Alpha beta. Gamma. After.', 'Put quotations from alpha to beta.', 'Before. “Alpha beta.” Gamma. After.'],
+    ['Before. Alpha beta?! Gamma. After.', 'Put quotations from alpha to beta.', 'Before. “Alpha beta?!” Gamma. After.'],
+    ['Before. Alpha beta!? Gamma. After.', 'Put quotations from alpha to beta.', 'Before. “Alpha beta!?” Gamma. After.'],
+    ['Before. Alpha beta…? Gamma. After.', 'Put quotations from alpha to beta.', 'Before. “Alpha beta…?” Gamma. After.'],
+    ['Alpha beta gamma.', 'Put quotations from alpha to beta.', '“Alpha beta” gamma.'],
+  ]
+  for (const [index, [draft, instructionTranscript, expected]] of cases.entries()) {
+    const userId = `quotation-range-boundary-user-${index}`
+    const chatId = `quotation-range-boundary-chat-${index}`
+    activeChatId = chatId
+    await seedDraft(userId, chatId, draft)
+    responses.length = 0
+    generationRequests.length = 0
+    await dispatch({ protocolVersion: PROTOCOL_VERSION, type: 'edit.interpret.request', requestId: `quotation-range-boundary-${index}`, operationId: `quotation-range-boundary-op-${index}`, chatId, expectedVersion: 1, instructionTranscript }, userId)
+    const proposal = responses.at(-1)?.payload
+    assert.equal(proposal?.type, 'edit.proposal.response', JSON.stringify({ draft, instructionTranscript, proposal }))
+    if (proposal?.type === 'edit.proposal.response')
+      assert.equal(proposal.proposal.afterText, expected, `${draft} / ${instructionTranscript}`)
+    assert.equal(generationRequests.length, 0, instructionTranscript)
+  }
+})
+
+test('closes every wrapper family at its attached punctuation', async () => {
+  const cases: Array<[string, string, string]> = [
+    ['Put quotations from alpha to beta.', 'Before. Alpha beta gamma. After.', 'Before. “Alpha beta” gamma. After.'],
+    ['Put quotation marks from alpha to beta.', 'Before. Alpha beta gamma. After.', 'Before. “Alpha beta” gamma. After.'],
+    ['Put double quotes from alpha to beta.', 'Before. Alpha beta gamma. After.', 'Before. “Alpha beta” gamma. After.'],
+    ['Put single quotes from alpha to beta.', 'Before. Alpha beta gamma. After.', 'Before. ‘Alpha beta’ gamma. After.'],
+    ['Put single quotation marks from alpha to beta.', 'Before. Alpha beta gamma. After.', 'Before. ‘Alpha beta’ gamma. After.'],
+    ['Put parens from alpha to beta.', 'Before. Alpha beta gamma. After.', 'Before. (Alpha beta) gamma. After.'],
+    ['Put parentheses from alpha to beta.', 'Before. Alpha beta gamma. After.', 'Before. (Alpha beta) gamma. After.'],
+    ['Put brackets from alpha to beta.', 'Before. Alpha beta gamma. After.', 'Before. [Alpha beta] gamma. After.'],
+    ['Put square brackets from alpha to beta.', 'Before. Alpha beta gamma. After.', 'Before. [Alpha beta] gamma. After.'],
+    ['Put curly braces from alpha to beta.', 'Before. Alpha beta gamma. After.', 'Before. {Alpha beta} gamma. After.'],
+    ['Put angle brackets from alpha to beta.', 'Before. Alpha beta gamma. After.', 'Before. <Alpha beta> gamma. After.'],
+    ['Put parens from alpha to beta.', 'Before. Alpha beta?! Gamma. After.', 'Before. (Alpha beta?!) Gamma. After.'],
+    ['Put single quotes from alpha to beta.', 'Before. Alpha beta. Gamma. After.', 'Before. ‘Alpha beta.’ Gamma. After.'],
+    ['Put brackets from alpha to beta.', 'Before. Alpha beta, gamma. After.', 'Before. [Alpha beta,] gamma. After.'],
+  ]
+  for (const [index, [instructionTranscript, draft, expected]] of cases.entries()) {
+    const userId = `quotation-family-boundary-user-${index}`
+    const chatId = `quotation-family-boundary-chat-${index}`
+    activeChatId = chatId
+    await seedDraft(userId, chatId, draft)
+    responses.length = 0
+    generationRequests.length = 0
+    await dispatch({ protocolVersion: PROTOCOL_VERSION, type: 'edit.interpret.request', requestId: `quotation-family-boundary-${index}`, operationId: `quotation-family-boundary-op-${index}`, chatId, expectedVersion: 1, instructionTranscript }, userId)
+    const proposal = responses.at(-1)?.payload
+    assert.equal(proposal?.type, 'edit.proposal.response', JSON.stringify({ draft, instructionTranscript, proposal }))
+    if (proposal?.type === 'edit.proposal.response')
+      assert.equal(proposal.proposal.afterText, expected, `${draft} / ${instructionTranscript}`)
+    assert.equal(generationRequests.length, 0, instructionTranscript)
+  }
+})
+
+test('keeps a trailing comma with the range when nothing follows it', async () => {
+  const userId = 'quotation-trailing-separator-user'
+  const chatId = 'quotation-trailing-separator-chat'
+  activeChatId = chatId
+  await seedDraft(userId, chatId, 'Before. Alpha beta,')
+  responses.length = 0
+  generationRequests.length = 0
+  await dispatch({ protocolVersion: PROTOCOL_VERSION, type: 'edit.interpret.request', requestId: 'quotation-trailing-separator', operationId: 'quotation-trailing-separator-op', chatId, expectedVersion: 1, instructionTranscript: 'Put quotations from alpha to beta.' }, userId)
+  const proposal = responses.at(-1)?.payload
+  assert.equal(proposal?.type, 'edit.proposal.response')
+  if (proposal?.type === 'edit.proposal.response')
+    assert.equal(proposal.proposal.afterText, 'Before. “Alpha beta,”')
+  assert.equal(generationRequests.length, 0)
 })
 
 test('wraps a multi-sentence quotation range once and includes attached punctuation', async () => {

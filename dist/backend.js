@@ -4234,6 +4234,10 @@ var SPOKEN_PUNCTUATION_COMMAND_PHRASES = [
   "begin single",
   "end single"
 ];
+var PAUSE_BEFORE_CLOSING_ENCLOSURE = new RegExp(
+  `[ \\t]*,[ \\t]*(?=\\b(?:close\\s+(?:paren(?:thesis)?|bracket|angle\\s+bracket|curly\\s+brace|curly\\s+bracket|brace)|end\\s+(?:bracket|angle\\s+bracket))\\b)`,
+  "giu"
+);
 var PUNCTUATION = [
   [/\bnew paragraph\b([.,;:!?…—–-]*)/gi, "\n\n", "new paragraph"],
   [/\bnew line\b([.,;:!?…—–-]*)/gi, "\n", "new line"],
@@ -4488,6 +4492,7 @@ function normalizeDeterministically(raw, glossary, options = {}) {
     authoritativePunctuationMarks.push(".");
   text = restoredSentenceBoundaries.text;
   text = text.replace(TERMINAL_BEFORE_BOUNDARY_COMMAND, "");
+  text = text.replace(PAUSE_BEFORE_CLOSING_ENCLOSURE, " ");
   for (const [pattern, replacement, reason] of PUNCTUATION) {
     const count = text.match(pattern)?.length ?? 0;
     const next = text.replace(
@@ -4733,7 +4738,7 @@ function replaceSpokenQuotationCommands(input, hasLiteralQuoteContext) {
       reasons.push("fuzzy spoken command recovery");
     }
     const beginPattern = new RegExp(`\\b${beginPhrase}\\b([.,;:!?\u2026\u2014\u2013-]*)`, "giu");
-    const endPattern = new RegExp(`\\b${endPhrase}\\b([.,;:!?\u2026\u2014\u2013-]*)`, "giu");
+    const endPattern = new RegExp(`(,?[ \\t]*)\\b${endPhrase}\\b([.,;:!?\u2026\u2014\u2013-]*)`, "giu");
     const tokenPattern = new RegExp(`\\b(${beginPhrase}|${endPhrase})\\b`, "giu");
     const tokens = [...text.matchAll(tokenPattern)];
     if (!tokens.length || tokens.length % 2 !== 0) return;
@@ -4755,10 +4760,11 @@ function replaceSpokenQuotationCommands(input, hasLiteralQuoteContext) {
     });
     text = text.replace(
       endPattern,
-      (_whole, attachedPunctuation, offset) => {
+      (whole, pause, attachedPunctuation, offset) => {
         marks.push(closing);
         reasons.push(reason);
-        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation)}${closing}`;
+        const followedByText = text.slice(offset + whole.length).trim().length > 0;
+        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation, followedByText, pause)}${closing}`;
       }
     );
   };
@@ -4770,42 +4776,56 @@ function replaceSpokenQuotationCommands(input, hasLiteralQuoteContext) {
     "quote"
   );
   replaceGuardedAliasPair("begin single", "end single", "\u2018", "\u2019", "single quote");
-  const replaceFixed = (pattern, mark, reason, opening = false) => {
-    text = text.replace(pattern, (_whole, attachedPunctuation, offset) => {
+  const replaceFixedOpening = (pattern, mark, reason) => {
+    text = text.replace(pattern, () => {
       marks.push(mark);
       reasons.push(reason);
-      if (opening) return `${generatedOpeningMarker}${mark}`;
-      const punctuation = punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation);
-      return reason === "quote" || reason === "single quote" ? `${punctuation}${mark}` : `${mark}${punctuation}`;
+      return `${generatedOpeningMarker}${mark}`;
     });
   };
-  replaceFixed(/\bopen single quote\b([.,;:!?…—–-]*)/gi, "\u2018", "single quote", true);
-  replaceFixed(/\bclose single quote\b([.,;:!?…—–-]*)/gi, "\u2019", "single quote");
-  replaceFixed(/\bopen single quotation mark\b([.,;:!?…—–-]*)/gi, "\u2018", "single quote", true);
-  replaceFixed(/\bclose single quotation mark\b([.,;:!?…—–-]*)/gi, "\u2019", "single quote");
-  replaceFixed(/\bopen quote\b([.,;:!?…—–-]*)/gi, "\u201C", "quote", true);
-  replaceFixed(/\bclose quote\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
-  replaceFixed(/\bopen quotation mark\b([.,;:!?…—–-]*)/gi, "\u201C", "quote", true);
-  replaceFixed(/\bclose quotation mark\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
-  replaceFixed(/\bopen double quotation mark\b([.,;:!?…—–-]*)/gi, "\u201C", "quote", true);
-  replaceFixed(/\bclose double quotation mark\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
+  const replaceFixedClosing = (pattern, mark, reason) => {
+    text = text.replace(
+      pattern,
+      (whole, pause, attachedPunctuation, offset) => {
+        marks.push(mark);
+        reasons.push(reason);
+        const followedByText = text.slice(offset + whole.length).trim().length > 0;
+        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation, followedByText, pause)}${mark}`;
+      }
+    );
+  };
+  replaceFixedOpening(/\bopen single quote\b([.,;:!?…—–-]*)/gi, "\u2018", "single quote");
+  replaceFixedClosing(/(,?[ \t]*)\bclose single quote\b([.,;:!?…—–-]*)/gi, "\u2019", "single quote");
+  replaceFixedOpening(/\bopen single quotation mark\b([.,;:!?…—–-]*)/gi, "\u2018", "single quote");
+  replaceFixedClosing(/(,?[ \t]*)\bclose single quotation mark\b([.,;:!?…—–-]*)/gi, "\u2019", "single quote");
+  replaceFixedOpening(/\bopen quote\b([.,;:!?…—–-]*)/gi, "\u201C", "quote");
+  replaceFixedClosing(/(,?[ \t]*)\bclose quote\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
+  replaceFixedOpening(/\bopen quotation mark\b([.,;:!?…—–-]*)/gi, "\u201C", "quote");
+  replaceFixedClosing(/(,?[ \t]*)\bclose quotation mark\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
+  replaceFixedOpening(/\bopen double quotation mark\b([.,;:!?…—–-]*)/gi, "\u201C", "quote");
+  replaceFixedClosing(/(,?[ \t]*)\bclose double quotation mark\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
   const replacePaired = (pattern, opening, closing, reason) => {
     if (hasLiteralQuoteContext) return;
     const count = text.match(pattern)?.length ?? 0;
     if (count < 2 || count % 2 !== 0) return;
     text = stripProviderRenderedQuotesBesidePairedCommands(text, reason);
     let occurrence = 0;
-    text = text.replace(pattern, (_whole, attachedPunctuation, offset) => {
-      const isOpening = occurrence % 2 === 0;
-      const mark = isOpening ? opening : closing;
-      occurrence += 1;
-      marks.push(mark);
-      reasons.push(reason);
-      return isOpening ? `${generatedOpeningMarker}${mark}` : `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation)}${mark}`;
-    });
+    text = text.replace(
+      pattern,
+      (whole, pause, attachedPunctuation, offset) => {
+        const isOpening = occurrence % 2 === 0;
+        const mark = isOpening ? opening : closing;
+        occurrence += 1;
+        marks.push(mark);
+        reasons.push(reason);
+        if (isOpening) return `${pause}${generatedOpeningMarker}${mark}`;
+        const followedByText = text.slice(offset + whole.length).trim().length > 0;
+        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation, followedByText, pause)}${mark}`;
+      }
+    );
   };
-  replacePaired(/\bsingle (?:quote|quotation)\b([.,;:!?…—–-]*)/gi, "\u2018", "\u2019", "single quote");
-  replacePaired(/\b(?<!single\s)(?:quote|quotation)\b([.,;:!?…—–-]*)/gi, "\u201C", "\u201D", "quote");
+  replacePaired(/(,?[ \t]*)\bsingle (?:quote|quotation)\b([.,;:!?…—–-]*)/gi, "\u2018", "\u2019", "single quote");
+  replacePaired(/(,?[ \t]*)\b(?<!single\s)(?:quote|quotation)\b([.,;:!?…—–-]*)/gi, "\u201C", "\u201D", "quote");
   text = formatGeneratedQuotationOpenings(text, generatedOpeningMarker);
   return { text, marks, reasons };
 }
@@ -4850,20 +4870,35 @@ function stripProviderRenderedQuotesBesidePairedCommands(input, reason) {
     }
   );
 }
-function punctuationAfterSpokenCommand(source, commandOffset, commandReason, attachedPunctuation) {
-  const isClosingDelimiter = commandReason === "quote" || commandReason === "single quote" || commandReason === "close parenthesis" || commandReason === "close bracket" || commandReason === "end bracket";
-  if (!isClosingDelimiter) return "";
-  const terminalPunctuation = attachedPunctuation.replace(/[^.?!…]/gu, "");
-  if (!terminalPunctuation) return "";
+var CLOSING_ENCLOSURE_REASONS = /* @__PURE__ */ new Set([
+  "close parenthesis",
+  "close bracket",
+  "end bracket",
+  "close angle bracket",
+  "end angle bracket",
+  "close brace",
+  "close curly brace",
+  "close curly bracket"
+]);
+function punctuationAfterSpokenCommand(source, commandOffset, commandReason, attachedPunctuation, followedByText = false, pausePunctuation = "") {
+  const isQuotation = commandReason === "quote" || commandReason === "single quote";
+  if (!isQuotation && !CLOSING_ENCLOSURE_REASONS.has(commandReason)) return "";
   const contentBeforeCommand = source.slice(0, commandOffset).trimEnd();
+  const terminalPunctuation = attachedPunctuation.replace(/[^.?!…]/gu, "");
   const contentAlreadyEndsSentence = /[.?!…]$/u.test(contentBeforeCommand) || /\b(?:period|full stop|question mark|exclamation(?: (?:mark|point))?|ellipsis|dot dot dot|three dots)$/iu.test(
     contentBeforeCommand
   );
-  const quotedContentAlreadyEndsWithPunctuation = (commandReason === "quote" || commandReason === "single quote") && (/[,;:—–-]$/u.test(contentBeforeCommand) || /\b(?:comma|semicolon|semi[ -]?colon|colon|em dash|en dash|hyphen|dash)$/iu.test(
-    contentBeforeCommand
-  ));
-  if (contentAlreadyEndsSentence || quotedContentAlreadyEndsWithPunctuation) return "";
-  return terminalPunctuation;
+  if (isQuotation && /,/u.test(pausePunctuation) && followedByText && !contentAlreadyEndsSentence)
+    return ",";
+  if (terminalPunctuation) {
+    if (contentAlreadyEndsSentence) return "";
+    const quotedContentAlreadyEndsWithPunctuation = isQuotation && (/[,;:—–-]$/u.test(contentBeforeCommand) || /\b(?:comma|semicolon|semi[ -]?colon|colon|em dash|en dash|hyphen|dash)$/iu.test(
+      contentBeforeCommand
+    ));
+    if (quotedContentAlreadyEndsWithPunctuation) return "";
+    return terminalPunctuation;
+  }
+  return "";
 }
 function formatGeneratedQuotationOpenings(input, marker) {
   const markedOpening = new RegExp(`${marker}([\u201C\u2018])[ \\t]*([\\p{Ll}][\\p{L}\\p{M}'\u2019-]*)`, "gu");

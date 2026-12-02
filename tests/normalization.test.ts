@@ -578,6 +578,51 @@ test('drops a provider period attached to a closing quote command after terminal
   )
 })
 
+test('closing enclosure commands inherit their sentence punctuation and drop the pause comma', () => {
+  for (const [raw, expected] of [
+    ['Begin speech, abcd, end speech', '“Abcd”'],
+    ['Begin speech, abcd, end speech?', '“Abcd?”'],
+    ['Begin speech, abcd, end speech!', '“Abcd!”'],
+    ['Begin speech, abcd, end speech!?', '“Abcd!?”'],
+    ['Begin speech, abcd, end speech?!', '“Abcd?!”'],
+    ['Begin speech, abcd, end speech…', '“Abcd…”'],
+    ['Begin speech, abcd, end speech…?', '“Abcd…?”'],
+    ['Begin speech, abcd, end speech...', '“Abcd…”'],
+    ['Begin speech, abcd, end speech.', '“Abcd.”'],
+    ['Begin speech, red, green, blue, end speech', '“Red, green, blue”'],
+    ['Open quote, abcd, close quote?', '“Abcd?”'],
+    ['Open quote, abcd, close quote!?', '“Abcd!?”'],
+    ['Open single quote, abcd, close single quote?', '‘Abcd?’'],
+    ['Begin single, abcd, end single?!', '‘Abcd?!’'],
+  ] as const) {
+    assert.equal(normalizeDeterministically(raw, []).text, expected, raw)
+  }
+  // A comma before the closing command is the dialogue separator when the quoted
+  // words introduce more text, so it stays inside the quotation.
+  assert.equal(
+    normalizeDeterministically('Begin speech, abcd, end speech, she said.', []).text,
+    '“Abcd,” she said.',
+  )
+  assert.equal(
+    normalizeDeterministically('Begin speech, abcd, end speech, and then he left.', []).text,
+    '“Abcd,” and then he left.',
+  )
+  // Other enclosure families drop the same pause comma and keep the command's
+  // sentence punctuation instead of losing it.
+  for (const [raw, expected] of [
+    ['Open bracket, abcd, close bracket', '[abcd]'],
+    ['Open bracket, abcd, close bracket?', '[abcd]?'],
+    ['Open bracket, abcd, close bracket!?', '[abcd]!?'],
+    ['Open parenthesis, abcd, close parenthesis?', '(abcd)?'],
+    ['Open brace, abcd, close brace?', '{abcd}?'],
+    ['Open curly brace, abcd, close curly brace?!', '{abcd}?!'],
+    ['Open angle bracket, abcd, close angle bracket?', '<abcd>?'],
+    ['Begin angle bracket, abcd, end angle bracket?', '<abcd>?'],
+  ] as const) {
+    assert.equal(normalizeDeterministically(raw, []).text, expected, raw)
+  }
+})
+
 test('does not duplicate provider-rendered quotation marks beside spoken quote commands', () => {
   assert.equal(
     normalizeDeterministically(

@@ -76,6 +76,15 @@ export const SPOKEN_PUNCTUATION_COMMAND_PHRASES = [
   'end single',
 ] as const
 
+/**
+ * A comma that speech-to-text places before a closing enclosure command is a
+ * pause between the dictated words and the command, not part of the content.
+ */
+const PAUSE_BEFORE_CLOSING_ENCLOSURE = new RegExp(
+  `[ \\t]*,[ \\t]*(?=\\b(?:close\\s+(?:paren(?:thesis)?|bracket|angle\\s+bracket|curly\\s+brace|curly\\s+bracket|brace)|end\\s+(?:bracket|angle\\s+bracket))\\b)`,
+  'giu',
+)
+
 const PUNCTUATION: Array<[RegExp, string, string]> = [
   [/\bnew paragraph\b([.,;:!?…—–-]*)/gi, '\n\n', 'new paragraph'],
   [/\bnew line\b([.,;:!?…—–-]*)/gi, '\n', 'new line'],
@@ -404,6 +413,9 @@ export function normalizeDeterministically(
   text = restoredSentenceBoundaries.text
 
   text = text.replace(TERMINAL_BEFORE_BOUNDARY_COMMAND, '')
+  // The comma a speaker's pause puts before the closing bracket is not part of
+  // the enclosed words: "open bracket, abcd, close bracket" must close at "abcd".
+  text = text.replace(PAUSE_BEFORE_CLOSING_ENCLOSURE, ' ')
   for (const [pattern, replacement, reason] of PUNCTUATION) {
     const count = text.match(pattern)?.length ?? 0
     const next = text.replace(
@@ -745,7 +757,11 @@ function replaceSpokenQuotationCommands(
       reasons.push('fuzzy spoken command recovery')
     }
     const beginPattern = new RegExp(`\\b${beginPhrase}\\b([.,;:!?…—–-]*)`, 'giu')
-    const endPattern = new RegExp(`\\b${endPhrase}\\b([.,;:!?…—–-]*)`, 'giu')
+    // A comma dictated before the closing command is speech-to-text pause
+    // punctuation, not part of the quoted words: "Begin speech, abcd, end
+    // speech" must close at "abcd". The leading group also keeps the command's
+    // own trailing punctuation available for the inside/outside decision.
+    const endPattern = new RegExp(`(,?[ \\t]*)\\b${endPhrase}\\b([.,;:!?…—–-]*)`, 'giu')
     const tokenPattern = new RegExp(`\\b(${beginPhrase}|${endPhrase})\\b`, 'giu')
     const tokens = [...text.matchAll(tokenPattern)]
     if (!tokens.length || tokens.length % 2 !== 0) return
@@ -769,10 +785,11 @@ function replaceSpokenQuotationCommands(
     })
     text = text.replace(
       endPattern,
-      (_whole: string, attachedPunctuation: string, offset: number) => {
+      (whole: string, pause: string, attachedPunctuation: string, offset: number) => {
         marks.push(closing)
         reasons.push(reason)
-        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation)}${closing}`
+        const followedByText = text.slice(offset + whole.length).trim().length > 0
+        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation, followedByText, pause)}${closing}`
       },
     )
   }
@@ -786,25 +803,34 @@ function replaceSpokenQuotationCommands(
   )
   replaceGuardedAliasPair('begin single', 'end single', '‘', '’', 'single quote')
 
-  const replaceFixed = (pattern: RegExp, mark: string, reason: string, opening = false) => {
-    text = text.replace(pattern, (_whole: string, attachedPunctuation: string, offset: number) => {
+  const replaceFixedOpening = (pattern: RegExp, mark: string, reason: string) => {
+    text = text.replace(pattern, () => {
       marks.push(mark)
       reasons.push(reason)
-      if (opening) return `${generatedOpeningMarker}${mark}`
-      const punctuation = punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation)
-      return reason === 'quote' || reason === 'single quote' ? `${punctuation}${mark}` : `${mark}${punctuation}`
+      return `${generatedOpeningMarker}${mark}`
     })
   }
-  replaceFixed(/\bopen single quote\b([.,;:!?…—–-]*)/gi, '‘', 'single quote', true)
-  replaceFixed(/\bclose single quote\b([.,;:!?…—–-]*)/gi, '’', 'single quote')
-  replaceFixed(/\bopen single quotation mark\b([.,;:!?…—–-]*)/gi, '‘', 'single quote', true)
-  replaceFixed(/\bclose single quotation mark\b([.,;:!?…—–-]*)/gi, '’', 'single quote')
-  replaceFixed(/\bopen quote\b([.,;:!?…—–-]*)/gi, '“', 'quote', true)
-  replaceFixed(/\bclose quote\b([.,;:!?…—–-]*)/gi, '”', 'quote')
-  replaceFixed(/\bopen quotation mark\b([.,;:!?…—–-]*)/gi, '“', 'quote', true)
-  replaceFixed(/\bclose quotation mark\b([.,;:!?…—–-]*)/gi, '”', 'quote')
-  replaceFixed(/\bopen double quotation mark\b([.,;:!?…—–-]*)/gi, '“', 'quote', true)
-  replaceFixed(/\bclose double quotation mark\b([.,;:!?…—–-]*)/gi, '”', 'quote')
+  const replaceFixedClosing = (pattern: RegExp, mark: string, reason: string) => {
+    text = text.replace(
+      pattern,
+      (whole: string, pause: string, attachedPunctuation: string, offset: number) => {
+        marks.push(mark)
+        reasons.push(reason)
+        const followedByText = text.slice(offset + whole.length).trim().length > 0
+        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation, followedByText, pause)}${mark}`
+      },
+    )
+  }
+  replaceFixedOpening(/\bopen single quote\b([.,;:!?…—–-]*)/gi, '‘', 'single quote')
+  replaceFixedClosing(/(,?[ \t]*)\bclose single quote\b([.,;:!?…—–-]*)/gi, '’', 'single quote')
+  replaceFixedOpening(/\bopen single quotation mark\b([.,;:!?…—–-]*)/gi, '‘', 'single quote')
+  replaceFixedClosing(/(,?[ \t]*)\bclose single quotation mark\b([.,;:!?…—–-]*)/gi, '’', 'single quote')
+  replaceFixedOpening(/\bopen quote\b([.,;:!?…—–-]*)/gi, '“', 'quote')
+  replaceFixedClosing(/(,?[ \t]*)\bclose quote\b([.,;:!?…—–-]*)/gi, '”', 'quote')
+  replaceFixedOpening(/\bopen quotation mark\b([.,;:!?…—–-]*)/gi, '“', 'quote')
+  replaceFixedClosing(/(,?[ \t]*)\bclose quotation mark\b([.,;:!?…—–-]*)/gi, '”', 'quote')
+  replaceFixedOpening(/\bopen double quotation mark\b([.,;:!?…—–-]*)/gi, '“', 'quote')
+  replaceFixedClosing(/(,?[ \t]*)\bclose double quotation mark\b([.,;:!?…—–-]*)/gi, '”', 'quote')
 
   const replacePaired = (
     pattern: RegExp,
@@ -817,19 +843,22 @@ function replaceSpokenQuotationCommands(
     if (count < 2 || count % 2 !== 0) return
     text = stripProviderRenderedQuotesBesidePairedCommands(text, reason)
     let occurrence = 0
-    text = text.replace(pattern, (_whole: string, attachedPunctuation: string, offset: number) => {
-      const isOpening = occurrence % 2 === 0
-      const mark = isOpening ? opening : closing
-      occurrence += 1
-      marks.push(mark)
-      reasons.push(reason)
-      return isOpening
-        ? `${generatedOpeningMarker}${mark}`
-        : `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation)}${mark}`
-    })
+    text = text.replace(
+      pattern,
+      (whole: string, pause: string, attachedPunctuation: string, offset: number) => {
+        const isOpening = occurrence % 2 === 0
+        const mark = isOpening ? opening : closing
+        occurrence += 1
+        marks.push(mark)
+        reasons.push(reason)
+        if (isOpening) return `${pause}${generatedOpeningMarker}${mark}`
+        const followedByText = text.slice(offset + whole.length).trim().length > 0
+        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation, followedByText, pause)}${mark}`
+      },
+    )
   }
-  replacePaired(/\bsingle (?:quote|quotation)\b([.,;:!?…—–-]*)/gi, '‘', '’', 'single quote')
-  replacePaired(/\b(?<!single\s)(?:quote|quotation)\b([.,;:!?…—–-]*)/gi, '“', '”', 'quote')
+  replacePaired(/(,?[ \t]*)\bsingle (?:quote|quotation)\b([.,;:!?…—–-]*)/gi, '‘', '’', 'single quote')
+  replacePaired(/(,?[ \t]*)\b(?<!single\s)(?:quote|quotation)\b([.,;:!?…—–-]*)/gi, '“', '”', 'quote')
 
   text = formatGeneratedQuotationOpenings(text, generatedOpeningMarker)
 
@@ -894,35 +923,59 @@ function stripProviderRenderedQuotesBesidePairedCommands(
   )
 }
 
+const CLOSING_ENCLOSURE_REASONS = new Set([
+  'close parenthesis',
+  'close bracket',
+  'end bracket',
+  'close angle bracket',
+  'end angle bracket',
+  'close brace',
+  'close curly brace',
+  'close curly bracket',
+])
+
 function punctuationAfterSpokenCommand(
   source: string,
   commandOffset: number,
   commandReason: string,
   attachedPunctuation: string,
+  followedByText = false,
+  pausePunctuation = '',
 ): string {
-  const isClosingDelimiter =
-    commandReason === 'quote' ||
-    commandReason === 'single quote' ||
-    commandReason === 'close parenthesis' ||
-    commandReason === 'close bracket' ||
-    commandReason === 'end bracket'
-  if (!isClosingDelimiter) return ''
-  const terminalPunctuation = attachedPunctuation.replace(/[^.?!…]/gu, '')
-  if (!terminalPunctuation) return ''
+  const isQuotation = commandReason === 'quote' || commandReason === 'single quote'
+  if (!isQuotation && !CLOSING_ENCLOSURE_REASONS.has(commandReason)) return ''
   const contentBeforeCommand = source.slice(0, commandOffset).trimEnd()
+  const terminalPunctuation = attachedPunctuation.replace(/[^.?!…]/gu, '')
   const contentAlreadyEndsSentence =
     /[.?!…]$/u.test(contentBeforeCommand) ||
     /\b(?:period|full stop|question mark|exclamation(?: (?:mark|point))?|ellipsis|dot dot dot|three dots)$/iu.test(
       contentBeforeCommand,
     )
-  const quotedContentAlreadyEndsWithPunctuation =
-    (commandReason === 'quote' || commandReason === 'single quote') &&
-    (/[,;:—–-]$/u.test(contentBeforeCommand) ||
-      /\b(?:comma|semicolon|semi[ -]?colon|colon|em dash|en dash|hyphen|dash)$/iu.test(
-        contentBeforeCommand,
-      ))
-  if (contentAlreadyEndsSentence || quotedContentAlreadyEndsWithPunctuation) return ''
-  return terminalPunctuation
+  // A comma dictated before the closing command is the pause between the quoted
+  // words and the command. It is the dialogue separator only when the command is
+  // followed by more words ("… end speech, she said"); otherwise the command ends
+  // the sentence and the comma is dropped: "Begin speech, abcd, end speech" →
+  // “Abcd”. A comma attached after the closing command is provider punctuation
+  // and is never copied inside.
+  if (
+    isQuotation &&
+    /,/u.test(pausePunctuation) &&
+    followedByText &&
+    !contentAlreadyEndsSentence
+  )
+    return ','
+  if (terminalPunctuation) {
+    if (contentAlreadyEndsSentence) return ''
+    const quotedContentAlreadyEndsWithPunctuation =
+      isQuotation &&
+      (/[,;:—–-]$/u.test(contentBeforeCommand) ||
+        /\b(?:comma|semicolon|semi[ -]?colon|colon|em dash|en dash|hyphen|dash)$/iu.test(
+          contentBeforeCommand,
+        ))
+    if (quotedContentAlreadyEndsWithPunctuation) return ''
+    return terminalPunctuation
+  }
+  return ''
 }
 
 function formatGeneratedQuotationOpenings(input: string, marker: string): string {

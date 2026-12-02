@@ -81,7 +81,7 @@ export const COMMAND_GROUPS = [
       ],
       [
         'Quotations',
-        'Say “quote” or “quotation” at both ends of a quotation; use “begin speech” (or “again speech”) and “end speech,” “beginning speech” and “ending speech,” or “begins speech” and “ends speech.” For single quotations, say “single quote” or “single quotation” at both ends, or “begin single” and “end single.” You can also speak any literal marker phrase: “open quote … close quote,” “open quotation mark … close quotation mark,” “open double quotation mark … close double quotation mark,” “open single quote … close single quote,” or “open single quotation mark … close single quotation mark.”',
+        'Say “quote” or “quotation” at both ends of a quotation; use “begin speech” (or “again speech”) and “end speech,” “beginning speech” and “ending speech,” or “begins speech” and “ends speech.” For single quotations, say “single quote” or “single quotation” at both ends, or “begin single” and “end single.” You can also speak any literal marker phrase: “open quote … close quote,” “open quotation mark … close quotation mark,” “open double quotation mark … close double quotation mark,” “open single quote … close single quote,” or “open single quotation mark … close single quotation mark.” The closing command’s own sentence punctuation becomes the quotation’s ending punctuation — “begin speech, abcd, end speech?” gives “Abcd?” and “end speech!?” gives “Abcd!?” — and a pause comma right before the closing command is dropped unless a dialogue tag follows it (“end speech, she said” keeps “Abcd,” she said.). Brackets, parentheses, braces, and angle brackets drop the same pause comma and keep the closing command’s punctuation.',
       ],
       ['Explicit punctuation', 'Say “insert period,” “punctuation colon,” or “command new line.”'],
       [
@@ -198,7 +198,7 @@ export const COMMAND_DETAILS: Readonly<Record<string, readonly { label: string; 
     { label: 'Layout', text: 'Say “new line” or “new paragraph.”' },
   ],
   Quotations: [
-    { label: 'Double quotes', text: 'Say “quote” or “quotation” at both ends. You can also say “begin speech” (or “again speech”) and “end speech”; “beginning speech” / “ending speech” and “begins speech” / “ends speech” work too.' },
+    { label: 'Double quotes', text: 'Say “quote” or “quotation” at both ends. You can also say “begin speech” (or “again speech”) and “end speech”; “beginning speech” / “ending speech” and “begins speech” / “ends speech” work too. The closing command’s sentence punctuation becomes the quotation’s ending punctuation: “begin speech, abcd, end speech?” gives “Abcd?”. A pause comma before the closing command is dropped, but a following dialogue tag keeps it inside: “end speech, she said” gives “Abcd,” she said.' },
     { label: 'Single quotes', text: 'Say “single quote” or “single quotation” at both ends, or “begin single” and “end single.”' },
     { label: 'Explicit markers', text: 'Use “open quote … close quote,” “open quotation mark … close quotation mark,” “open double quotation mark … close double quotation mark,” “open single quote … close single quote,” or “open single quotation mark … close single quotation mark.”' },
   ],

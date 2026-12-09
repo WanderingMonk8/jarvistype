@@ -754,6 +754,58 @@ test('uses an unambiguous recent-chat proper name when the model leaves the STT 
   }
 })
 
+test('does not restore a capitalized spelling of a word the approved draft uses lowercase', async () => {
+  decisionsEnabled = true
+  const userId = 'draft-lowercase-evidence-user'
+  const chatId = 'draft-lowercase-evidence-chat'
+  activeChatId = chatId
+  chatMessages = [
+    { role: 'assistant', content: 'Come Lie beside me for a while.' },
+  ]
+  await seedDraft(
+    userId,
+    chatId,
+    'I lean closer and whisper, “Lie down, my dear.” Later, as I lie beside her, she sleeps.',
+  )
+
+  await dispatch(
+    recordingAppendRequest(chatId, 'draft-lowercase-evidence-segment', 1, "Let's lie down together."),
+    userId,
+  )
+
+  const response = responses.at(-1)?.payload
+  assert.equal(response?.type, 'transcript.normalization.response')
+  if (response?.type === 'transcript.normalization.response') {
+    assert.equal(response.proposal.candidateText, "Let's lie down together.")
+    assert.equal(
+      response.proposal.reasons.some((reason) => /lie/iu.test(reason)),
+      false,
+    )
+  }
+})
+
+test('still restores a capitalized spelling when only the chat uses it capitalized', async () => {
+  decisionsEnabled = true
+  const userId = 'draft-casing-restoration-user'
+  const chatId = 'draft-casing-restoration-chat'
+  activeChatId = chatId
+  chatMessages = [
+    { role: 'assistant', content: 'Come Lie beside me for a while. Lie here, please.' },
+  ]
+  await seedDraft(userId, chatId, 'I wait by the window.')
+
+  await dispatch(
+    recordingAppendRequest(chatId, 'draft-casing-restoration-segment', 1, "Let's lie down together."),
+    userId,
+  )
+
+  const response = responses.at(-1)?.payload
+  assert.equal(response?.type, 'transcript.normalization.response')
+  if (response?.type === 'transcript.normalization.response') {
+    assert.equal(response.proposal.candidateText, "Let's Lie down together.")
+  }
+})
+
 test('submits consecutive capitalized chat words as one deduplicated Jev candidate', async () => {
   decisionsEnabled = true
   const userId = 'capitalized-phrase-jev-user'
@@ -897,6 +949,34 @@ test('uses structured card names as casing authority', async () => {
   assert.equal(response?.type, 'transcript.normalization.response')
   if (response?.type === 'transcript.normalization.response')
     assert.equal(response.proposal.candidateText, 'I turn toward Aiko.')
+})
+
+test('keeps an ordinary voiced short word instead of the unvoiced name it resembles', async () => {
+  decisionsEnabled = true
+  const userId = 'voicing-guard-user'
+  const chatId = 'voicing-guard-chat'
+  activeChatId = chatId
+  chatMessages = [{ role: 'assistant', content: 'I grin at Kat beside the door.' }]
+
+  await dispatch(
+    recordingAppendRequest(
+      chatId,
+      'voicing-guard-segment',
+      0,
+      'God, your mouth is wonderful. Come closer.',
+    ),
+    userId,
+  )
+
+  const response = responses.at(-1)?.payload
+  assert.equal(response?.type, 'transcript.normalization.response')
+  if (response?.type === 'transcript.normalization.response') {
+    assert.equal(response.proposal.candidateText, 'God, your mouth is wonderful. Come closer.')
+    assert.equal(
+      response.proposal.reasons.some((reason) => /God\s*→\s*Kat/u.test(reason)),
+      false,
+    )
+  }
 })
 
 test('uses strong temporary active-draft names as casing authority', async () => {
@@ -3748,6 +3828,30 @@ test('about selection refuses tied candidates and preserves literal quoted about
   const response = responses.at(-1)?.payload
   assert.equal(response?.type, 'edit.proposal.response')
   assert.equal(decisionRequests.some((request) => Object.keys((request as { questions?: Record<string, unknown> }).questions ?? {}).some((key) => key.startsWith('about_'))), false)
+})
+
+test('keeps the sentence-ending punctuation of an about phrase that is replaced', async () => {
+  for (const [index, instruction, selected] of [
+    ['Replace the phrase about a barista blowing me with I was just with someone.', 0],
+    ['Replace the sentence about a barista blowing me with I was just with someone.', 0],
+  ].map(([instruction, selected], index) => [index, instruction as string, selected as number] as const)) {
+    const userId = `about-replace-terminal-user-${index}`
+    const chatId = `about-replace-terminal-chat-${index}`
+    activeChatId = chatId
+    decisionsEnabled = true
+    aboutDecision = (id) => id === `about_${selected}` ? 0.99 : 0.01
+    await seedDraft(userId, chatId, 'I had the barista blow me in the back room. But I already told you that I have other people.')
+    responses.length = 0
+    generationRequests.length = 0
+    await dispatch({ protocolVersion: PROTOCOL_VERSION, type: 'edit.interpret.request', requestId: `about-replace-terminal-${index}`, operationId: `about-replace-terminal-op-${index}`, chatId, expectedVersion: 1, instructionTranscript: instruction }, userId)
+    const response = responses.at(-1)?.payload
+    assert.equal(response?.type, 'edit.proposal.response', instruction)
+    if (response?.type === 'edit.proposal.response') {
+      assert.equal(response.proposal.afterText, 'I was just with someone. But I already told you that I have other people.', instruction)
+      assert.deepEqual(response.proposal.operations[0]?.afterText, 'I was just with someone.')
+    }
+    assert.equal(generationRequests.length, 0)
+  }
 })
 
 test('moves the part about nodding to the end of its paragraph', async () => {

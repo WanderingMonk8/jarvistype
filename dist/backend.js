@@ -676,10 +676,19 @@ function clip(value, limit) {
 
 // src/domain/phonetics.ts
 function speechPhoneticKey(value) {
-  const prepared = value.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase().replace(/ph/gu, "f").replace(/th/gu, "D").replace(/sh/gu, "X").replace(/ch/gu, "J").replace(/ght/gu, "t").replace(/gh/gu, "").replace(/ck/gu, "k").replace(/kn/gu, "n").replace(/wr/gu, "r").replace(/qu/gu, "kw").replace(/c(?=[eiy])/gu, "s");
+  return buildSpeechKey(value, speechSoundGroup);
+}
+function speechVoicingKey(value) {
+  return buildSpeechKey(value, speechVoicedSoundGroup);
+}
+function prepareSpeechLetters(value) {
+  return value.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase().replace(/ph/gu, "f").replace(/th/gu, "D").replace(/sh/gu, "X").replace(/ch/gu, "J").replace(/ght/gu, "t").replace(/gh/gu, "").replace(/ck/gu, "k").replace(/kn/gu, "n").replace(/wr/gu, "r").replace(/qu/gu, "kw").replace(/c(?=[eiy])/gu, "s");
+}
+function buildSpeechKey(value, group) {
+  const prepared = prepareSpeechLetters(value);
   let key = "";
   for (const character of prepared) {
-    const sound = speechSoundGroup(character);
+    const sound = group(character);
     if (sound && sound !== key.at(-1)) key += sound;
   }
   return key.length >= 4 ? key.replace(/A$/u, "") : key;
@@ -746,6 +755,37 @@ function speechSoundGroup(character) {
   if (character === "h") return "";
   for (const [pattern, family] of CONSONANT_FAMILIES)
     if (pattern.test(character)) return family;
+  return /[\p{L}\p{N}]/u.test(character) ? character : "";
+}
+var VOICED_SOUND_GROUPS = {
+  b: "b",
+  v: "b",
+  p: "p",
+  f: "p",
+  d: "d",
+  t: "t",
+  g: "g",
+  k: "k",
+  c: "k",
+  q: "k",
+  z: "z",
+  s: "s",
+  x: "s",
+  j: "j",
+  J: "j",
+  l: "l",
+  m: "m",
+  n: "n",
+  r: "r",
+  w: "w",
+  D: "D",
+  X: "X"
+};
+function speechVoicedSoundGroup(character) {
+  if (/[aeiouy]/u.test(character)) return "A";
+  if (character === "h") return "";
+  const group = VOICED_SOUND_GROUPS[character];
+  if (group) return group;
   return /[\p{L}\p{N}]/u.test(character) ? character : "";
 }
 
@@ -1411,7 +1451,7 @@ ${formattedParagraph}`,
         end += 1;
     }
   }
-  const insertionText = operation.text ?? "";
+  const insertionText = operation.type === "replace" ? `${operation.text ?? ""}${preservedSentenceTerminal(cleanText.slice(start, end), operation.text ?? "")}` : operation.text ?? "";
   if (operation.type === "insert_before") {
     if (formatText && quotationWrap && isWrapperOpener(insertionText)) {
       const attachedOpening = cleanText.slice(range.start, start).match(/[\p{P}]+$/u)?.[0] ?? "";
@@ -1820,6 +1860,32 @@ function finishInlineOperation(afterText, paragraphs, operation, paragraphStart,
 }
 function isContinueSentenceOperation(operation) {
   return operation.type === "continue";
+}
+var TRAILING_CLOSER_OPENERS = {
+  "\u201D": "\u201C",
+  "\u2019": "\u2018",
+  '"': '"',
+  "'": "'",
+  ")": "(",
+  "]": "[",
+  "}": "{",
+  "\xBB": "\xAB",
+  "\u203A": "\u2039",
+  "\u27E9": "\u27E8"
+};
+function preservedSentenceTerminal(span, replacement) {
+  if (!/[\p{L}\p{N}]$/u.test(replacement)) return "";
+  const trailing = /((?:\.{3}|[.!?…]+)([”’"')\]}»›⟩]*))$/u.exec(span);
+  const run = trailing?.[1];
+  if (!run) return "";
+  const body = span.slice(0, span.length - run.length);
+  if (!/[\p{L}\p{N}]/u.test(body)) return "";
+  const closers = trailing[2] ?? "";
+  const enclosed = [...closers].some((closer) => {
+    const opener = TRAILING_CLOSER_OPENERS[closer];
+    return opener !== void 0 && body.includes(opener);
+  });
+  return enclosed ? run.slice(0, run.length - closers.length) : run;
 }
 function attachedSentencePartPunctuation(text, end, limit) {
   return text.slice(end, limit).match(/^((?:\.{3}|[.,;:!?…—–-])+)(?=[”’"')\]}]*(?:\s|$))/u)?.[1] ?? "";
@@ -3620,7 +3686,7 @@ function isHighConfidenceReferenceMatch(heard, reference) {
   const heardPhonetic = speechPhoneticKey(heard);
   const referencePhonetic = speechPhoneticKey(reference);
   if (Math.max(heard.length, reference.length) <= 5) {
-    return heardPhonetic.length >= 3 && heardPhonetic === referencePhonetic;
+    return heardPhonetic.length >= 3 && heardPhonetic === referencePhonetic && speechVoicingKey(heard) === speechVoicingKey(reference);
   }
   if (heard.charAt(0) !== reference.charAt(0)) return false;
   if (hasIncompatibleKeySubstitution(heardPhonetic, referencePhonetic)) return false;
@@ -4168,6 +4234,10 @@ var SPOKEN_PUNCTUATION_COMMAND_PHRASES = [
   "begin single",
   "end single"
 ];
+var PAUSE_BEFORE_CLOSING_ENCLOSURE = new RegExp(
+  `[ \\t]*,[ \\t]*(?=\\b(?:close\\s+(?:paren(?:thesis)?|bracket|angle\\s+bracket|curly\\s+brace|curly\\s+bracket|brace)|end\\s+(?:bracket|angle\\s+bracket))\\b)`,
+  "giu"
+);
 var PUNCTUATION = [
   [/\bnew paragraph\b([.,;:!?…—–-]*)/gi, "\n\n", "new paragraph"],
   [/\bnew line\b([.,;:!?…—–-]*)/gi, "\n", "new line"],
@@ -4422,6 +4492,7 @@ function normalizeDeterministically(raw, glossary, options = {}) {
     authoritativePunctuationMarks.push(".");
   text = restoredSentenceBoundaries.text;
   text = text.replace(TERMINAL_BEFORE_BOUNDARY_COMMAND, "");
+  text = text.replace(PAUSE_BEFORE_CLOSING_ENCLOSURE, " ");
   for (const [pattern, replacement, reason] of PUNCTUATION) {
     const count = text.match(pattern)?.length ?? 0;
     const next = text.replace(
@@ -4667,7 +4738,7 @@ function replaceSpokenQuotationCommands(input, hasLiteralQuoteContext) {
       reasons.push("fuzzy spoken command recovery");
     }
     const beginPattern = new RegExp(`\\b${beginPhrase}\\b([.,;:!?\u2026\u2014\u2013-]*)`, "giu");
-    const endPattern = new RegExp(`\\b${endPhrase}\\b([.,;:!?\u2026\u2014\u2013-]*)`, "giu");
+    const endPattern = new RegExp(`(,?[ \\t]*)\\b${endPhrase}\\b([.,;:!?\u2026\u2014\u2013-]*)`, "giu");
     const tokenPattern = new RegExp(`\\b(${beginPhrase}|${endPhrase})\\b`, "giu");
     const tokens = [...text.matchAll(tokenPattern)];
     if (!tokens.length || tokens.length % 2 !== 0) return;
@@ -4689,10 +4760,11 @@ function replaceSpokenQuotationCommands(input, hasLiteralQuoteContext) {
     });
     text = text.replace(
       endPattern,
-      (_whole, attachedPunctuation, offset) => {
+      (whole, pause, attachedPunctuation, offset) => {
         marks.push(closing);
         reasons.push(reason);
-        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation)}${closing}`;
+        const followedByText = text.slice(offset + whole.length).trim().length > 0;
+        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation, followedByText, pause)}${closing}`;
       }
     );
   };
@@ -4704,42 +4776,56 @@ function replaceSpokenQuotationCommands(input, hasLiteralQuoteContext) {
     "quote"
   );
   replaceGuardedAliasPair("begin single", "end single", "\u2018", "\u2019", "single quote");
-  const replaceFixed = (pattern, mark, reason, opening = false) => {
-    text = text.replace(pattern, (_whole, attachedPunctuation, offset) => {
+  const replaceFixedOpening = (pattern, mark, reason) => {
+    text = text.replace(pattern, () => {
       marks.push(mark);
       reasons.push(reason);
-      if (opening) return `${generatedOpeningMarker}${mark}`;
-      const punctuation = punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation);
-      return reason === "quote" || reason === "single quote" ? `${punctuation}${mark}` : `${mark}${punctuation}`;
+      return `${generatedOpeningMarker}${mark}`;
     });
   };
-  replaceFixed(/\bopen single quote\b([.,;:!?…—–-]*)/gi, "\u2018", "single quote", true);
-  replaceFixed(/\bclose single quote\b([.,;:!?…—–-]*)/gi, "\u2019", "single quote");
-  replaceFixed(/\bopen single quotation mark\b([.,;:!?…—–-]*)/gi, "\u2018", "single quote", true);
-  replaceFixed(/\bclose single quotation mark\b([.,;:!?…—–-]*)/gi, "\u2019", "single quote");
-  replaceFixed(/\bopen quote\b([.,;:!?…—–-]*)/gi, "\u201C", "quote", true);
-  replaceFixed(/\bclose quote\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
-  replaceFixed(/\bopen quotation mark\b([.,;:!?…—–-]*)/gi, "\u201C", "quote", true);
-  replaceFixed(/\bclose quotation mark\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
-  replaceFixed(/\bopen double quotation mark\b([.,;:!?…—–-]*)/gi, "\u201C", "quote", true);
-  replaceFixed(/\bclose double quotation mark\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
+  const replaceFixedClosing = (pattern, mark, reason) => {
+    text = text.replace(
+      pattern,
+      (whole, pause, attachedPunctuation, offset) => {
+        marks.push(mark);
+        reasons.push(reason);
+        const followedByText = text.slice(offset + whole.length).trim().length > 0;
+        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation, followedByText, pause)}${mark}`;
+      }
+    );
+  };
+  replaceFixedOpening(/\bopen single quote\b([.,;:!?…—–-]*)/gi, "\u2018", "single quote");
+  replaceFixedClosing(/(,?[ \t]*)\bclose single quote\b([.,;:!?…—–-]*)/gi, "\u2019", "single quote");
+  replaceFixedOpening(/\bopen single quotation mark\b([.,;:!?…—–-]*)/gi, "\u2018", "single quote");
+  replaceFixedClosing(/(,?[ \t]*)\bclose single quotation mark\b([.,;:!?…—–-]*)/gi, "\u2019", "single quote");
+  replaceFixedOpening(/\bopen quote\b([.,;:!?…—–-]*)/gi, "\u201C", "quote");
+  replaceFixedClosing(/(,?[ \t]*)\bclose quote\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
+  replaceFixedOpening(/\bopen quotation mark\b([.,;:!?…—–-]*)/gi, "\u201C", "quote");
+  replaceFixedClosing(/(,?[ \t]*)\bclose quotation mark\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
+  replaceFixedOpening(/\bopen double quotation mark\b([.,;:!?…—–-]*)/gi, "\u201C", "quote");
+  replaceFixedClosing(/(,?[ \t]*)\bclose double quotation mark\b([.,;:!?…—–-]*)/gi, "\u201D", "quote");
   const replacePaired = (pattern, opening, closing, reason) => {
     if (hasLiteralQuoteContext) return;
     const count = text.match(pattern)?.length ?? 0;
     if (count < 2 || count % 2 !== 0) return;
     text = stripProviderRenderedQuotesBesidePairedCommands(text, reason);
     let occurrence = 0;
-    text = text.replace(pattern, (_whole, attachedPunctuation, offset) => {
-      const isOpening = occurrence % 2 === 0;
-      const mark = isOpening ? opening : closing;
-      occurrence += 1;
-      marks.push(mark);
-      reasons.push(reason);
-      return isOpening ? `${generatedOpeningMarker}${mark}` : `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation)}${mark}`;
-    });
+    text = text.replace(
+      pattern,
+      (whole, pause, attachedPunctuation, offset) => {
+        const isOpening = occurrence % 2 === 0;
+        const mark = isOpening ? opening : closing;
+        occurrence += 1;
+        marks.push(mark);
+        reasons.push(reason);
+        if (isOpening) return `${pause}${generatedOpeningMarker}${mark}`;
+        const followedByText = text.slice(offset + whole.length).trim().length > 0;
+        return `${punctuationAfterSpokenCommand(text, offset, reason, attachedPunctuation, followedByText, pause)}${mark}`;
+      }
+    );
   };
-  replacePaired(/\bsingle (?:quote|quotation)\b([.,;:!?…—–-]*)/gi, "\u2018", "\u2019", "single quote");
-  replacePaired(/\b(?<!single\s)(?:quote|quotation)\b([.,;:!?…—–-]*)/gi, "\u201C", "\u201D", "quote");
+  replacePaired(/(,?[ \t]*)\bsingle (?:quote|quotation)\b([.,;:!?…—–-]*)/gi, "\u2018", "\u2019", "single quote");
+  replacePaired(/(,?[ \t]*)\b(?<!single\s)(?:quote|quotation)\b([.,;:!?…—–-]*)/gi, "\u201C", "\u201D", "quote");
   text = formatGeneratedQuotationOpenings(text, generatedOpeningMarker);
   return { text, marks, reasons };
 }
@@ -4784,20 +4870,35 @@ function stripProviderRenderedQuotesBesidePairedCommands(input, reason) {
     }
   );
 }
-function punctuationAfterSpokenCommand(source, commandOffset, commandReason, attachedPunctuation) {
-  const isClosingDelimiter = commandReason === "quote" || commandReason === "single quote" || commandReason === "close parenthesis" || commandReason === "close bracket" || commandReason === "end bracket";
-  if (!isClosingDelimiter) return "";
-  const terminalPunctuation = attachedPunctuation.replace(/[^.?!…]/gu, "");
-  if (!terminalPunctuation) return "";
+var CLOSING_ENCLOSURE_REASONS = /* @__PURE__ */ new Set([
+  "close parenthesis",
+  "close bracket",
+  "end bracket",
+  "close angle bracket",
+  "end angle bracket",
+  "close brace",
+  "close curly brace",
+  "close curly bracket"
+]);
+function punctuationAfterSpokenCommand(source, commandOffset, commandReason, attachedPunctuation, followedByText = false, pausePunctuation = "") {
+  const isQuotation = commandReason === "quote" || commandReason === "single quote";
+  if (!isQuotation && !CLOSING_ENCLOSURE_REASONS.has(commandReason)) return "";
   const contentBeforeCommand = source.slice(0, commandOffset).trimEnd();
+  const terminalPunctuation = attachedPunctuation.replace(/[^.?!…]/gu, "");
   const contentAlreadyEndsSentence = /[.?!…]$/u.test(contentBeforeCommand) || /\b(?:period|full stop|question mark|exclamation(?: (?:mark|point))?|ellipsis|dot dot dot|three dots)$/iu.test(
     contentBeforeCommand
   );
-  const quotedContentAlreadyEndsWithPunctuation = (commandReason === "quote" || commandReason === "single quote") && (/[,;:—–-]$/u.test(contentBeforeCommand) || /\b(?:comma|semicolon|semi[ -]?colon|colon|em dash|en dash|hyphen|dash)$/iu.test(
-    contentBeforeCommand
-  ));
-  if (contentAlreadyEndsSentence || quotedContentAlreadyEndsWithPunctuation) return "";
-  return terminalPunctuation;
+  if (isQuotation && /,/u.test(pausePunctuation) && followedByText && !contentAlreadyEndsSentence)
+    return ",";
+  if (terminalPunctuation) {
+    if (contentAlreadyEndsSentence) return "";
+    const quotedContentAlreadyEndsWithPunctuation = isQuotation && (/[,;:—–-]$/u.test(contentBeforeCommand) || /\b(?:comma|semicolon|semi[ -]?colon|colon|em dash|en dash|hyphen|dash)$/iu.test(
+      contentBeforeCommand
+    ));
+    if (quotedContentAlreadyEndsWithPunctuation) return "";
+    return terminalPunctuation;
+  }
+  return "";
 }
 function formatGeneratedQuotationOpenings(input, marker) {
   const markedOpening = new RegExp(`${marker}([\u201C\u2018])[ \\t]*([\\p{Ll}][\\p{L}\\p{M}'\u2019-]*)`, "gu");
@@ -5247,6 +5348,10 @@ async function handleTranscriptNormalization(request, context, activeRequest) {
     const lowercaseReferenceKeys = extractLowercaseReferenceKeys(messages).filter(
       (key) => !glossaryReferenceKeys.has(key)
     );
+    const draftLowercaseReferenceKeys = extractLowercaseReferenceKeys([
+      { role: "assistant", content: session2.cleanText }
+    ]).filter((key) => !glossaryReferenceKeys.has(key));
+    const draftOrdinaryKeys = new Set(draftLowercaseReferenceKeys);
     const approvedReferenceKeys = new Set(recentConversationReferences.map(referenceCacheKey));
     const admittedRecentReferences = rejectLowercaseReferences(
       strictRecentReferences.filter((reference) => approvedReferenceKeys.has(referenceCacheKey(reference))),
@@ -5259,13 +5364,16 @@ async function handleTranscriptNormalization(request, context, activeRequest) {
       lowercaseReferenceKeys,
       settings2.referenceCacheLimit
     );
+    const usableRollingReferences = draftOrdinaryKeys.size ? rejectLowercaseReferences(rollingReferences, draftLowercaseReferenceKeys) : rollingReferences;
+    const usableRecentReferences = draftOrdinaryKeys.size ? rejectLowercaseReferences(admittedRecentReferences, draftLowercaseReferenceKeys) : admittedRecentReferences;
+    const usableCardCasingReferences = draftOrdinaryKeys.size ? rejectLowercaseReferences(cardCasingReferences, draftLowercaseReferenceKeys) : cardCasingReferences;
     const conversationReferences2 = mergeConversationReferences(
       cardCharacterReferences2,
-      mergeConversationReferences(rollingReferences, recentConversationReferences)
+      mergeConversationReferences(usableRollingReferences, recentConversationReferences)
     );
     const authoritativeConversationReferences2 = mergeConversationReferences(
-      cardCasingReferences,
-      mergeConversationReferences(rollingReferences, admittedRecentReferences)
+      usableCardCasingReferences,
+      mergeConversationReferences(usableRollingReferences, usableRecentReferences)
     );
     const capitalizeOpening2 = shouldCapitalizeRecordingOpening(session2.cleanText);
     const recoveredBoundary2 = applyQuotationBoundaryHint(
@@ -5851,6 +5959,9 @@ async function handleEditInterpretation(request, context, activeRequest) {
       });
     const glossaryReferenceKeys = new Set(glossaryReferenceExemptions.map(referenceCacheKey));
     const lowercaseReferenceKeys = settings.contextualNormalizationEnabled ? extractLowercaseReferenceKeys(messages).filter((key) => !glossaryReferenceKeys.has(key)) : [];
+    const draftLowercaseReferenceKeys = extractLowercaseReferenceKeys([
+      { role: "assistant", content: session.cleanText }
+    ]).filter((key) => !glossaryReferenceKeys.has(key));
     const approvedReferenceKeys = new Set(recentConversationReferences.map(referenceCacheKey));
     const admittedRecentReferences = rejectLowercaseReferences(
       strictRecentReferences.filter((reference) => approvedReferenceKeys.has(referenceCacheKey(reference))),
@@ -5863,13 +5974,16 @@ async function handleEditInterpretation(request, context, activeRequest) {
       lowercaseReferenceKeys,
       settings.referenceCacheLimit
     );
+    const usableRollingReferences = draftLowercaseReferenceKeys.length ? rejectLowercaseReferences(rollingReferences, draftLowercaseReferenceKeys) : rollingReferences;
+    const usableRecentReferences = draftLowercaseReferenceKeys.length ? rejectLowercaseReferences(admittedRecentReferences, draftLowercaseReferenceKeys) : admittedRecentReferences;
+    const usableCardCasingReferences = draftLowercaseReferenceKeys.length ? rejectLowercaseReferences(cardCasingReferences, draftLowercaseReferenceKeys) : cardCasingReferences;
     const conversationReferences = mergeConversationReferences(
       cardCharacterReferences,
-      mergeConversationReferences(rollingReferences, recentConversationReferences)
+      mergeConversationReferences(usableRollingReferences, recentConversationReferences)
     );
     const authoritativeConversationReferences = mergeConversationReferences(
-      cardCasingReferences,
-      mergeConversationReferences(rollingReferences, admittedRecentReferences)
+      usableCardCasingReferences,
+      mergeConversationReferences(usableRollingReferences, usableRecentReferences)
     );
     const spelling = normalizeDeterministically(request.instructionTranscript, glossary.entries, {
       compactUppercaseSpelling: true

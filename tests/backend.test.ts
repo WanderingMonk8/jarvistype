@@ -1738,26 +1738,29 @@ test('recovers a mistranscribed closing speech alias in the normalization propos
   const chatId = 'fuzzy-speech-alias-chat'
   activeChatId = chatId
   await seedDraft(userId, chatId, 'Earlier')
-  responses.length = 0
+  for (const [index, alias] of ['and speech', 'in speech'].entries()) {
+    responses.length = 0
 
-  await dispatch(
-    recordingAppendRequest(
-      chatId,
-      'fuzzy-speech-alias-segment',
-      1,
-      'Begin speech. No. I do not play Wonderful. I play jazz, though. So, I guess you can name your price and speech.',
-    ),
-    userId,
-  )
+    await dispatch(
+      recordingAppendRequest(
+        chatId,
+        `fuzzy-speech-alias-segment-${index}`,
+        1,
+        `Begin speech. No. I do not play Wonderful. I play jazz, though. So, I guess you can name your price ${alias}.`,
+      ),
+      userId,
+    )
 
-  const response = responses.at(-1)?.payload
-  assert.equal(response?.type, 'transcript.normalization.response')
-  if (response?.type !== 'transcript.normalization.response') return
-  assert.equal(
-    response.proposal.candidateText,
-    '“No. I do not play Wonderful. I play jazz, though. So, I guess you can name your price”.',
-  )
-  assert.ok(response.proposal.reasons.includes('fuzzy spoken command recovery'))
+    const response = responses.at(-1)?.payload
+    assert.equal(response?.type, 'transcript.normalization.response', alias)
+    if (response?.type !== 'transcript.normalization.response') return
+    assert.equal(
+      response.proposal.candidateText,
+      '“No. I do not play Wonderful. I play jazz, though. So, I guess you can name your price.”',
+      alias,
+    )
+    assert.ok(response.proposal.reasons.includes('fuzzy spoken command recovery'), alias)
+  }
 })
 
 test('rejects contextual command decisions that do not quote the raw transcript', async () => {

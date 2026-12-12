@@ -872,10 +872,11 @@ function hasNaturalAliasUsage(text: string): boolean {
 }
 
 /**
- * Speech-to-text often hears a closing “end speech” as “and speech”. When the
- * transcript contains exactly one unmatched opening alias and ends on that
- * misheard closing phrase, restore the closing alias so the guarded pair can
- * run. Natural “and speech” prose and natural alias usage stay untouched.
+ * Speech-to-text often hears a closing “end speech” as “and speech” or
+ * “in speech”. When the transcript contains exactly one unmatched opening alias
+ * and ends on that misheard closing phrase, restore the closing alias so the
+ * guarded pair can run. Natural “and speech” / “in speech” prose and natural
+ * alias usage stay untouched.
  */
 function recoverMistranscribedClosingAlias(
   text: string,
@@ -888,14 +889,19 @@ function recoverMistranscribedClosingAlias(
   if (beginCount !== 1 || endCount !== 0) return null
   const kind = endPhrase.slice(endPhrase.indexOf(' ') + 1)
   const closingAliasPattern = new RegExp(
-    `\\b(and)(?:\\s+(?:a|the))?\\s+(${kind})\\b([.,;:!?…—–-]*)(?=\\s*(?:(?:period|full stop)\\b\\s*)?$)`,
+    `\\b(and|in)(?:\\s+(?:a|the))?\\s+(${kind})\\b([.,;:!?…—–-]*)(?=\\s*(?:(?:period|full stop)\\b\\s*)?$)`,
     'iu',
   )
   if (!closingAliasPattern.test(text)) return null
   return text.replace(
     closingAliasPattern,
     (_match: string, conjunction: string, word: string, punctuation: string) => {
-      const replacement = conjunction === 'AND' ? 'END' : conjunction[0] === 'A' ? 'End' : 'end'
+      const replacement =
+        conjunction === conjunction.toUpperCase()
+          ? 'END'
+          : /^\p{Lu}/u.test(conjunction)
+            ? 'End'
+            : 'end'
       return `${replacement} ${word}${punctuation}`
     },
   )

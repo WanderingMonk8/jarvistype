@@ -4841,14 +4841,14 @@ function recoverMistranscribedClosingAlias(text, beginPhrase, endPhrase) {
   if (beginCount !== 1 || endCount !== 0) return null;
   const kind = endPhrase.slice(endPhrase.indexOf(" ") + 1);
   const closingAliasPattern = new RegExp(
-    `\\b(and)(?:\\s+(?:a|the))?\\s+(${kind})\\b([.,;:!?\u2026\u2014\u2013-]*)(?=\\s*(?:(?:period|full stop)\\b\\s*)?$)`,
+    `\\b(and|in)(?:\\s+(?:a|the))?\\s+(${kind})\\b([.,;:!?\u2026\u2014\u2013-]*)(?=\\s*(?:(?:period|full stop)\\b\\s*)?$)`,
     "iu"
   );
   if (!closingAliasPattern.test(text)) return null;
   return text.replace(
     closingAliasPattern,
     (_match, conjunction, word, punctuation) => {
-      const replacement = conjunction === "AND" ? "END" : conjunction[0] === "A" ? "End" : "end";
+      const replacement = conjunction === conjunction.toUpperCase() ? "END" : /^\p{Lu}/u.test(conjunction) ? "End" : "end";
       return `${replacement} ${word}${punctuation}`;
     }
   );

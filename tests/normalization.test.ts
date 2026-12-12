@@ -493,6 +493,57 @@ test('recovers a closing end speech alias misheard as and a speech', () => {
   )
 })
 
+test('recovers a closing end speech alias misheard as in speech when paired with its opening', () => {
+  assert.equal(
+    normalizeDeterministically('begin speech hello there in speech', []).text,
+    '“Hello there”',
+  )
+  assert.equal(
+    normalizeDeterministically('Begin speech. Hello there. Name your price in speech.', []).text,
+    '“Hello there. Name your price.”',
+  )
+  assert.equal(
+    normalizeDeterministically('begin speech hello there in speech period', []).text,
+    '“Hello there”.',
+  )
+  assert.equal(
+    normalizeDeterministically('Begin speech hello there In speech.', []).text,
+    '“Hello there.”',
+  )
+  assert.equal(
+    normalizeDeterministically('Begin speech hello there IN SPEECH.', []).text,
+    '“Hello there.”',
+  )
+  for (const opening of [
+    'beginning speech hello there in speech.',
+    'again speech hello there in speech.',
+    'begins speech hello there in speech.',
+    'Begin the speech. Well, there you go. In speech.',
+  ]) {
+    assert.equal(
+      normalizeDeterministically(opening, []).text,
+      opening.startsWith('Begin the speech') ? '“Well, there you go.”' : '“Hello there.”',
+      opening,
+    )
+  }
+  // The alias is only a closing command when it pairs with an opening alias.
+  assert.equal(
+    normalizeDeterministically('Hello there in speech.', []).text,
+    'Hello there in speech.',
+  )
+  assert.equal(
+    normalizeDeterministically(
+      'We begin speech therapy today and in speech practice tomorrow.',
+      [],
+    ).text,
+    'We begin speech therapy today and in speech practice tomorrow.',
+  )
+  assert.equal(
+    normalizeDeterministically('Begin speech. A change in speech costs money.', []).text,
+    'Begin speech. A change in speech costs money.',
+  )
+})
+
 test('leaves and speech literal without an unmatched opening alias', () => {
   const literal = [
     'I made a toast and speech.',

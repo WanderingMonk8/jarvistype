@@ -4948,6 +4948,53 @@ test('reviews and commits a punctuation target resolved relative to a phrase', a
   }
 })
 
+test('deletes the named punctuation attached to a repeated anchor phrase', async () => {
+  const userId = 'punctuation-anchor-user'
+  const chatId = 'punctuation-anchor-chat'
+  activeChatId = chatId
+  await seedDraft(
+    userId,
+    chatId,
+    'Can I take out a package of bacon and sausage? Before I answer, "we also have bacon and sausage, so I feed you nice."',
+  )
+  responses.length = 0
+  generationRequests.length = 0
+  editPlanResponse = {
+    schemaVersion: 2,
+    draftVersion: 1,
+    explanation: 'Delete the question mark after bacon and sausage.',
+    operations: [
+      {
+        id: 'delete-question-mark',
+        type: 'delete',
+        target: { punctuation: 'question_mark', relativePosition: 'after', relativeToText: 'bacon and sausage' },
+      },
+    ],
+  }
+
+  await dispatch(
+    {
+      protocolVersion: PROTOCOL_VERSION,
+      type: 'edit.interpret.request',
+      requestId: 'punctuation-anchor-interpret',
+      operationId: 'punctuation-anchor-operation',
+      chatId,
+      expectedVersion: 1,
+      instructionTranscript: 'Delete the question mark after bacon and sausage.',
+    },
+    userId,
+  )
+
+  const proposal = responses.at(-1)?.payload
+  assert.equal(proposal?.type, 'edit.proposal.response', JSON.stringify(proposal))
+  if (proposal?.type === 'edit.proposal.response') {
+    assert.equal(
+      proposal.proposal.afterText,
+      'Can I take out a package of bacon and sausage Before I answer, "we also have bacon and sausage, so I feed you nice."',
+    )
+  }
+})
+
 test('resolves “last” punctuation from the end even when the model counts incorrectly', async () => {
   const userId = 'last-punctuation-user'
   const chatId = 'last-punctuation-chat'

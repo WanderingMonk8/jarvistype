@@ -1874,15 +1874,44 @@ function resolvePunctuationTarget(
 ): { start: number; end: number } | string {
   let matches = findPunctuationMatches(cleanText, target.punctuation!, rangeStart, rangeEnd)
   if (target.relativeToText !== undefined) {
-    const anchor = findExactOrFuzzyMatch(cleanText, target.relativeToText, rangeStart, rangeEnd, undefined, target.ignorePunctuationForMatch)
-    if (typeof anchor === 'string')
-      return anchor.includes('ambiguous') ? 'punctuation anchor is ambiguous' : 'punctuation anchor was not found'
-    const anchorStart = anchor.start
-    const anchorEnd = anchor.end
+    const anchor = findExactOrFuzzyMatch(
+      cleanText,
+      target.relativeToText,
+      rangeStart,
+      rangeEnd,
+      undefined,
+      target.ignorePunctuationForMatch,
+    )
+    const anchors = typeof anchor === 'string'
+      ? allAnchorOccurrences(cleanText, target.relativeToText, rangeStart, rangeEnd, target.ignorePunctuationForMatch)
+      : [anchor]
+    if (!anchors.length) return 'punctuation anchor was not found'
+
+    // The anchor may include the mark itself ("bacon and sausage?"), and the same
+    // words may occur more than once. Resolve the requested mark against every
+    // occurrence so any punctuation family can break the tie.
+    const resolved = resolvePunctuationNearAnchors(
+      cleanText,
+      matches,
+      anchors,
+      target.punctuation!,
+      target.relativePosition,
+    )
+    if (resolved && target.occurrence === undefined && target.occurrenceFromEnd === undefined) {
+      return resolved.match
+    }
+    const chosen = resolved?.anchor ?? (typeof anchor === 'string' ? null : anchor)
+    if (!chosen) {
+      return typeof anchor === 'string' && anchor.includes('ambiguous')
+        ? 'punctuation anchor is ambiguous'
+        : 'punctuation anchor was not found'
+    }
+    // Keep the historical directional ordering: "before" walks backwards from
+    // the anchor so an explicit occurrence counts the nearest mark first.
     matches =
       target.relativePosition === 'after'
-        ? matches.filter((match) => match.start >= anchorEnd)
-        : matches.filter((match) => match.end <= anchorStart).reverse()
+        ? matches.filter((match) => match.start >= chosen.end)
+        : matches.filter((match) => match.end <= chosen.start).reverse()
   }
   if (target.occurrence !== undefined) {
     const match = matches[target.occurrence - 1]
@@ -1898,6 +1927,115 @@ function resolvePunctuationTarget(
   if (matches.length !== 1)
     return matches.length ? 'punctuation target is ambiguous' : 'punctuation target was not found'
   return matches[0]!
+}
+
+/**
+ * Pick the single punctuation mark that belongs to one of the anchor
+ * occurrences in the requested direction.
+ *
+ * A mark attached directly to an anchor (only whitespace, quotation marks, or
+ * opening brackets between them) is preferred over one further away, so a comma
+ * or question mark dictated right after the words wins over an unrelated mark
+ * later in the paragraph. This is the same rule for every punctuation family,
+ * and it handles an anchor that itself already contains the mark.
+ */
+function resolvePunctuationNearAnchors(
+  text: string,
+  matches: readonly { start: number; end: number }[],
+  anchors: ReadonlyArray<{ start: number; end: number }>,
+  punctuation: PunctuationTarget,
+  position: 'before' | 'after' | undefined,
+): { match: { start: number; end: number }; anchor: { start: number; end: number } } | null {
+  const candidates: Array<{
+    match: { start: number; end: number }
+    anchor: { start: number; end: number }
+    attached: boolean
+  }> = []
+  for (const anchor of anchors) {
+    const inside = attachedPunctuationInsideAnchor(text, anchor, punctuation, position)
+    if (inside) candidates.push({ match: inside, anchor, attached: true })
+    const adjacent = matches
+      .filter((match) =>
+        position === 'before' ? match.end <= anchor.start : match.start >= anchor.end,
+      )
+      .sort((left, right) =>
+        position === 'before' ? right.end - left.end : left.start - right.start,
+      )[0]
+    if (!adjacent) continue
+    const gap = position === 'before'
+      ? text.slice(adjacent.end, anchor.start)
+      : text.slice(anchor.end, adjacent.start)
+    candidates.push({ match: adjacent, anchor, attached: /^[\s"'“”‘’({[-]*$/u.test(gap) })
+  }
+  if (!candidates.length) return null
+  const attached = candidates.filter((candidate) => candidate.attached)
+  const pool = attached.length ? attached : candidates
+  const unique = [
+    ...new Map(
+      pool.map((candidate) => [`${candidate.match.start}:${candidate.match.end}`, candidate]),
+    ).values(),
+  ]
+  return unique.length === 1 ? unique[0]! : null
+}
+
+/** Every case-insensitive occurrence of the anchor words, including punctuation-insensitive matches. */
+function allAnchorOccurrences(
+  text: string,
+  anchorText: string,
+  rangeStart: number,
+  rangeEnd: number,
+  ignorePunctuationForMatch: boolean | undefined,
+): Array<{ start: number; end: number }> {
+  const found: Array<{ start: number; end: number }> = []
+  const caseInsensitive = new RegExp(escapeRegExp(anchorText), 'giu')
+  const segment = text.slice(rangeStart, rangeEnd)
+  for (const match of segment.matchAll(caseInsensitive)) {
+    const start = rangeStart + (match.index ?? 0)
+    const end = start + match[0].length
+    const preceding = start > rangeStart ? text[start - 1] : undefined
+    const following = end < rangeEnd ? text[end] : undefined
+    if (
+      (/^[\p{L}\p{N}]/u.test(anchorText) && preceding !== undefined && /[\p{L}\p{N}]/u.test(preceding)) ||
+      (/[\p{L}\p{N}]$/u.test(anchorText) && following !== undefined && /[\p{L}\p{N}]/u.test(following))
+    )
+      continue
+    found.push({ start, end })
+  }
+  if (!found.length && ignorePunctuationForMatch !== false && !hasTargetPunctuation(anchorText))
+    found.push(
+      ...findPunctuationInsensitiveCandidates(text, anchorText, rangeStart, rangeEnd).map(({ start, end }) => ({ start, end })),
+    )
+  return [...new Map(found.map((entry) => [`${entry.start}:${entry.end}`, entry])).values()]
+}
+
+/**
+ * A matched anchor may already include the punctuation the speaker named
+ * ("bacon and sausage?"). Return that attached mark so the relative search does
+ * not skip ahead to an unrelated later mark. Works for every punctuation family,
+ * including quotes: a "@hello@" anchor with a quote "after" is the closing mark.
+ */
+function attachedPunctuationInsideAnchor(
+  text: string,
+  anchor: { start: number; end: number },
+  punctuation: PunctuationTarget,
+  position: 'before' | 'after' | undefined,
+): { start: number; end: number } | null {
+  const slice = text.slice(anchor.start, anchor.end)
+  const hits = [...slice.matchAll(punctuationPattern(punctuation))].map((match) => ({
+    start: anchor.start + (match.index ?? 0),
+    end: anchor.start + (match.index ?? 0) + match[0].length,
+  }))
+  if (!hits.length) return null
+  const wordCharacters = [...slice.matchAll(/[\p{L}\p{N}]/gu)]
+  const firstWordStart = wordCharacters.length ? (wordCharacters[0]!.index ?? 0) : 0
+  const lastWordEnd = wordCharacters.length
+    ? (wordCharacters.at(-1)!.index ?? 0) + 1
+    : 0
+  const attachedAfter = hits.filter((hit) => hit.start - anchor.start >= lastWordEnd).at(-1)
+  const attachedBefore = hits.find((hit) => hit.end - anchor.start <= firstWordStart)
+  if (position === 'before') return attachedBefore ?? null
+  if (position === 'after') return attachedAfter ?? null
+  return attachedAfter ?? attachedBefore ?? null
 }
 
 function findPunctuationMatches(

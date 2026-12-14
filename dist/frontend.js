@@ -737,7 +737,7 @@ var COMMAND_DETAILS = {
   ],
   "Punctuation targets": [
     { label: "Position", text: "Use \u201Cthe second quote in paragraph 1\u201D or \u201Cthe last period in paragraph 1\u201D with move, replace, insert, or delete." },
-    { label: "Relative target", text: "Refer to \u201Cthe quote after the phrase \u2018this is very good.\u2019\u201D" },
+    { label: "Relative target", text: "Refer to \u201Cthe quote after the phrase \u2018this is very good.\u2019\u201D If the same words appear more than once, the punctuation you name picks the occurrence that actually has that mark: \u201Cdelete the question mark after bacon and sausage\u201D finds the one followed by \u201C?\u201D even when \u201Cbacon and sausage\u201D appears again later with a comma." },
     { label: "Range endpoint", text: "Say \u201Cput quotations from \u2018well, I guess\u2019 to the ellipsis\u201D when the punctuation mark is unique." }
   ]
 };

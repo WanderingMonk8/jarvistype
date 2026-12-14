@@ -2483,6 +2483,45 @@ test('matches punctuation-relative text anchors across omitted punctuation', () 
   assert.equal(result.ok && result.afterText, 'She said “well, I guess.')
 })
 
+test('uses the requested punctuation to choose between repeated anchor phrases', () => {
+  const run = (text: string, target: Record<string, unknown>) => {
+    const result = executeEditPlan(text, [{ id: 'p', ordinal: 1, lineIndex: 0, text }], 1, {
+      schemaVersion: 2, draftVersion: 1, explanation: 'delete the named mark',
+      operations: [{ id: 'mark', type: 'delete', target }],
+    })
+    return result.ok ? result.afterText : `ERROR ${result.reason}`
+  }
+  const repeated =
+    'Can I take out a package of bacon and sausage? Before I answer, "we also have bacon and sausage, so I feed you."'
+  // The same words appear twice; only the first is followed by a question mark.
+  assert.equal(
+    run(repeated, { punctuation: 'question_mark', relativePosition: 'after', relativeToText: 'bacon and sausage' }),
+    'Can I take out a package of bacon and sausage Before I answer, "we also have bacon and sausage, so I feed you."',
+  )
+  // An anchor that already contains the mark targets that attached mark rather
+  // than skipping ahead to a later, unrelated one.
+  assert.equal(
+    run(repeated, { punctuation: 'question_mark', relativePosition: 'after', relativeToText: 'bacon and sausage?' }),
+    'Can I take out a package of bacon and sausage Before I answer, "we also have bacon and sausage, so I feed you."',
+  )
+  // Every punctuation family disambiguates the same way.
+  for (const [text, target, expected] of [
+    ['Wait here? No wait here! Yes wait here.', { punctuation: 'exclamation_mark', relativePosition: 'after', relativeToText: 'wait here' }, 'Wait here? No wait here Yes wait here.'],
+    ['Wait here? No wait here! Yes wait here.', { punctuation: 'question_mark', relativePosition: 'after', relativeToText: 'wait here' }, 'Wait here No wait here! Yes wait here.'],
+    ['Wait here, then go. Wait here; then stay.', { punctuation: 'semicolon', relativePosition: 'after', relativeToText: 'wait here' }, 'Wait here, then go. Wait here then stay.'],
+    ['Wait here, then go. Wait here; then stay.', { punctuation: 'comma', relativePosition: 'after', relativeToText: 'wait here' }, 'Wait here then go. Wait here; then stay.'],
+    ['We wait. Then we wait, then we wait; then we wait: then we wait— then we wait…', { punctuation: 'colon', relativePosition: 'after', relativeToText: 'we wait' }, 'We wait. Then we wait, then we wait; then we wait then we wait— then we wait…'],
+    ['We wait. Then we wait, then we wait; then we wait: then we wait— then we wait…', { punctuation: 'em_dash', relativePosition: 'after', relativeToText: 'we wait' }, 'We wait. Then we wait, then we wait; then we wait: then we wait then we wait…'],
+    ['We wait. Then we wait, then we wait; then we wait: then we wait— then we wait…', { punctuation: 'ellipsis', relativePosition: 'after', relativeToText: 'we wait' }, 'We wait. Then we wait, then we wait; then we wait: then we wait— then we wait'],
+    ['One. Two, three. Four.', { punctuation: 'comma', relativePosition: 'before', relativeToText: 'three' }, 'One. Two three. Four.'],
+    ['Wait here. Then three.', { punctuation: 'period', relativePosition: 'before', relativeToText: 'three' }, 'Wait here Then three.'],    ['Alpha (beta) gamma. beta delta.', { punctuation: 'open_parenthesis', relativePosition: 'before', relativeToText: 'beta' }, 'Alpha beta) gamma. beta delta.'],
+    ['He said, "go" then left.', { punctuation: 'quote', relativePosition: 'after', relativeToText: '"go"' }, 'He said, "go then left.'],
+    ['He said, "go" then left.', { punctuation: 'quote', relativePosition: 'before', relativeToText: 'go' }, 'He said, go" then left.'],
+  ] as const) {
+    assert.equal(run(text, { ...target }), expected, `${target.punctuation} ${target.relativePosition}`)
+  }
+})
+
 test('does not guess a move source or destination based on omitted punctuation', () => {
   const text = 'wait here. wait, here. move this.'
   const plan = (source: string, destination: string) => ({ schemaVersion: 2 as const, draftVersion: 1, explanation: 'move text', operations: [{ id: 'move', type: 'move_after' as const, target: { exactText: source }, destination: { exactText: destination } }] })

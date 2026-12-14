@@ -4995,6 +4995,57 @@ test('deletes the named punctuation attached to a repeated anchor phrase', async
   }
 })
 
+test('deletes a named punctuation mark relative to a spoken word anchor without a provider', async () => {
+  const userId = 'punctuation-word-anchor-user'
+  const chatId = 'punctuation-word-anchor-chat'
+  activeChatId = chatId
+  await seedDraft(
+    userId,
+    chatId,
+    'I take out a package of bacon and sausage? Before I answer, "we also have bacon and sausage, so I feed you nice."',
+  )
+  const cases: ReadonlyArray<readonly [string, string]> = [
+    [
+      'Delete the question mark after the word sausage.',
+      'I take out a package of bacon and sausage Before I answer, "we also have bacon and sausage, so I feed you nice."',
+    ],
+    [
+      'In paragraph 1, delete the question mark after the word sausage.',
+      'I take out a package of bacon and sausage Before I answer, "we also have bacon and sausage, so I feed you nice."',
+    ],
+    [
+      'Replace the question mark after the word sausage with a comma.',
+      'I take out a package of bacon and sausage, before I answer, "we also have bacon and sausage, so I feed you nice."',
+    ],
+    [
+      'Replace the question mark after the word sausage with nothing.',
+      'I take out a package of bacon and sausage Before I answer, "we also have bacon and sausage, so I feed you nice."',
+    ],
+  ]
+  for (const [index, [instructionTranscript, afterText]] of cases.entries()) {
+    responses.length = 0
+    generationRequests.length = 0
+    await dispatch(
+      {
+        protocolVersion: PROTOCOL_VERSION,
+        type: 'edit.interpret.request',
+        requestId: `punctuation-word-anchor-${index}`,
+        operationId: `punctuation-word-anchor-operation-${index}`,
+        chatId,
+        expectedVersion: 1,
+        instructionTranscript,
+      },
+      userId,
+    )
+    const response = responses.at(-1)?.payload
+    assert.equal(response?.type, 'edit.proposal.response', instructionTranscript)
+    if (response?.type === 'edit.proposal.response') {
+      assert.equal(response.proposal.afterText, afterText, instructionTranscript)
+    }
+    assert.equal(generationRequests.length, 0, instructionTranscript)
+  }
+})
+
 test('resolves “last” punctuation from the end even when the model counts incorrectly', async () => {
   const userId = 'last-punctuation-user'
   const chatId = 'last-punctuation-chat'

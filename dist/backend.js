@@ -6554,6 +6554,8 @@ function parseDeterministicEditPlan(instructionTranscript, session) {
   if (relativeEdit) return relativeEdit;
   const punctuationMove = parseDeterministicPunctuationSentenceMove(instructionTranscript, session.draftVersion);
   if (punctuationMove) return punctuationMove;
+  const punctuationTargetEdit = parseDeterministicPunctuationTargetEdit(instructionTranscript, session);
+  if (punctuationTargetEdit) return finalizeInterpretedPlan(instructionTranscript, punctuationTargetEdit);
   const rangeDeletion = parseDeterministicRangeDeletion(instructionTranscript, session);
   if (rangeDeletion) return rangeDeletion;
   const compoundSentenceDeletion = parseDeterministicCompoundSentenceDeletion(
@@ -6651,6 +6653,148 @@ function parseDeterministicRelativeEdit(instruction, draftVersion) {
   ] });
   const operation = replacement ? { id: "deterministic-replace-relative-text", type: "replace", target, text: unwrapEditArgument(replacement[5].trim()) } : { id: "deterministic-case-relative-text", type: "case", target, caseMode: casing[1].toLocaleLowerCase() };
   return parseEditPlan({ schemaVersion: 2, draftVersion, explanation: `Edit \u201C${targetText}\u201D ${direction} \u201C${anchor}\u201D.`, operations: [operation] });
+}
+var SPOKEN_MARK_NAME_SOURCE = "(?:question\\s+mark|exclamation(?:\\s+(?:mark|point))?|comma|period|full\\s+stop|colon|semicolon|ellipsis|(?:dot\\s+dot\\s+dot|three\\s+dots)|em\\s+dash|en\\s+dash|dash|hyphen|apostrophe|(?:double\\s+)?(?:quote|quotation)|single\\s+(?:quote|quotation)|open(?:ing)?\\s+paren(?:thesis)?|clos(?:e|ing)\\s+paren(?:thesis)?|open(?:ing)?\\s+bracket|clos(?:e|ing)\\s+bracket)";
+var SPOKEN_MARK_TEXT = {
+  "question mark": "?",
+  exclamation: "!",
+  "exclamation mark": "!",
+  "exclamation point": "!",
+  comma: ",",
+  period: ".",
+  "full stop": ".",
+  colon: ":",
+  semicolon: ";",
+  ellipsis: "\u2026",
+  "dot dot dot": "\u2026",
+  "three dots": "\u2026",
+  "em dash": "\u2014",
+  "en dash": "\u2013",
+  dash: "\u2014",
+  hyphen: "-",
+  apostrophe: "\u2019",
+  quote: "\u201D",
+  quotation: "\u201D",
+  "double quote": "\u201D",
+  "double quotation": "\u201D",
+  "single quote": "\u2019",
+  "single quotation": "\u2019",
+  "open parenthesis": "(",
+  "opening parenthesis": "(",
+  "open paren": "(",
+  "opening paren": "(",
+  "close parenthesis": ")",
+  "closing parenthesis": ")",
+  "close paren": ")",
+  "closing paren": ")",
+  "open bracket": "[",
+  "opening bracket": "[",
+  "close bracket": "]",
+  "closing bracket": "]"
+};
+function spokenMarkText(name) {
+  const cleaned = name.trim().toLocaleLowerCase().replace(/\s+/gu, " ").replace(/^(?:a|an|the)\s+/u, "");
+  return SPOKEN_MARK_TEXT[cleaned] ?? null;
+}
+function parseDeterministicPunctuationTargetEdit(instructionTranscript, session) {
+  const command = instructionTranscript.trim().replace(/[.!?]+$/u, "").trim();
+  if (/[\r\n;]/u.test(command)) return null;
+  const scope = command.match(/^in\s+paragraph\s+(\d+)\s*,?\s*/iu);
+  const paragraphOrdinal = scope ? Number(scope[1]) : void 0;
+  if (paragraphOrdinal !== void 0 && (!Number.isSafeInteger(paragraphOrdinal) || paragraphOrdinal < 1))
+    return null;
+  const body = scope ? command.slice(scope[0].length) : command;
+  const match = body.match(
+    new RegExp(
+      `^(?:please\\s+)?(delete|remove|take\\s+(?:off|out)|erase|cut|replace|change|swap|substitute|insert|add|place|put)\\s+(?:the\\s+|this\\s+|that\\s+|a\\s+|an\\s+)?(${SPOKEN_MARK_NAME_SOURCE})\\s+(after|before)\\s+(?:(?:the|this|that|a|an)\\s+)?(?:(?:word|words|phrase|text|part|fragment|name|sentence|line)\\s+)?(.+)$`,
+      "iu"
+    )
+  );
+  if (!match) return null;
+  const verb = match[1].toLocaleLowerCase().replace(/\s+/gu, " ");
+  const markName = match[2].toLocaleLowerCase().replace(/\s+/gu, " ");
+  const direction = match[3].toLocaleLowerCase();
+  const punctuation = SPOKEN_PUNCTUATION_TARGETS.find(
+    ([pattern]) => new RegExp(`^(?:${pattern.source})$`, pattern.flags).test(markName)
+  )?.[1];
+  if (!punctuation) return null;
+  const rest = match[4].trim();
+  let anchor = rest;
+  let payload = "";
+  let insertMark = "";
+  if (verb === "replace" || verb === "change" || verb === "swap" || verb === "substitute") {
+    const separator = [...rest.matchAll(/\s+(?:with|to|into|for)\s+/giu)].at(-1);
+    if (!separator) return null;
+    anchor = rest.slice(0, separator.index ?? 0).trim();
+    payload = rest.slice((separator.index ?? 0) + separator[0].length).trim();
+    if (!payload) return null;
+  } else if (verb === "insert" || verb === "add" || verb === "place" || verb === "put") {
+    anchor = rest;
+    insertMark = spokenMarkText(markName) ?? "";
+    if (!insertMark) return null;
+  }
+  anchor = unwrapEditArgument(anchor.replace(/^(?:the|this|that|a|an)\s+/iu, "").trim());
+  if (!anchor || !/[\p{L}\p{N}]/u.test(anchor)) return null;
+  const anchorMatches = findTextTargetMatches(
+    session.cleanText,
+    session.paragraphs,
+    anchor,
+    paragraphOrdinal === void 0 ? {} : { paragraphOrdinal }
+  );
+  if (!anchorMatches.length) return null;
+  const target = {
+    ...paragraphOrdinal === void 0 ? {} : { paragraphOrdinal },
+    punctuation,
+    relativePosition: direction,
+    relativeToText: anchor
+  };
+  if (verb === "insert" || verb === "add" || verb === "place" || verb === "put") {
+    return parseEditPlan({
+      schemaVersion: 2,
+      draftVersion: session.draftVersion,
+      explanation: `Insert ${markName} ${direction} \u201C${anchor}\u201D.`,
+      operations: [{
+        id: "deterministic-insert-relative-mark",
+        type: direction === "before" ? "insert_before" : "insert_after",
+        target: {
+          ...paragraphOrdinal === void 0 ? {} : { paragraphOrdinal },
+          exactText: anchor
+        },
+        text: insertMark
+      }]
+    });
+  }
+  if (verb === "replace" || verb === "change" || verb === "swap" || verb === "substitute") {
+    const replacement = unwrapEditArgument(payload.trim());
+    if (!replacement) return null;
+    const replacementMark = spokenMarkText(replacement);
+    const quoted = /^["'“‘]/u.test(payload.trim());
+    if (!replacementMark && !quoted && !/[\p{L}\p{N}]/u.test(replacement)) return null;
+    if (/^(?:nothing|no\s+(?:punctuation|mark|character)|none)$/iu.test(replacement))
+      return parseEditPlan({
+        schemaVersion: 2,
+        draftVersion: session.draftVersion,
+        explanation: `Delete ${markName} ${direction} \u201C${anchor}\u201D.`,
+        operations: [{ id: "deterministic-delete-relative-mark", type: "delete", target }]
+      });
+    return parseEditPlan({
+      schemaVersion: 2,
+      draftVersion: session.draftVersion,
+      explanation: `Replace ${markName} ${direction} \u201C${anchor}\u201D with the dictated text.`,
+      operations: [{
+        id: "deterministic-replace-relative-mark",
+        type: "replace",
+        target,
+        text: replacementMark ?? replacement
+      }]
+    });
+  }
+  return parseEditPlan({
+    schemaVersion: 2,
+    draftVersion: session.draftVersion,
+    explanation: `Delete ${markName} ${direction} \u201C${anchor}\u201D.`,
+    operations: [{ id: "deterministic-delete-relative-mark", type: "delete", target }]
+  });
 }
 function parseDeterministicPunctuationSentenceMove(instruction, draftVersion) {
   const match = instruction.trim().match(

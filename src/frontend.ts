@@ -252,7 +252,7 @@ export const COMMAND_DETAILS: Readonly<Record<string, readonly { label: string; 
   ],
   'Punctuation targets': [
     { label: 'Position', text: 'Use “the second quote in paragraph 1” or “the last period in paragraph 1” with move, replace, insert, or delete.' },
-    { label: 'Relative target', text: 'Refer to “the quote after the phrase ‘this is very good.’” If the same words appear more than once, the punctuation you name picks the occurrence that actually has that mark: “delete the question mark after bacon and sausage” finds the one followed by “?” even when “bacon and sausage” appears again later with a comma.' },
+    { label: 'Relative target', text: 'Refer to “the quote after the phrase ‘this is very good.’” You can say “the word,” “the phrase,” or nothing before the anchor: “delete the question mark after sausage” and “delete the question mark after the word sausage” both work. If the same words appear more than once, the punctuation you name picks the occurrence that actually has that mark.' },
     { label: 'Range endpoint', text: 'Say “put quotations from ‘well, I guess’ to the ellipsis” when the punctuation mark is unique.' },
   ],
 }

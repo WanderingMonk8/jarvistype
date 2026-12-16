@@ -8700,17 +8700,25 @@ function parseDeterministicQuotationRange(instructionTranscript, session) {
   )?.[1];
   let startText = adoptUnambiguousDraftCasing(session, spokenStart, void 0);
   let startIndex = session.cleanText.indexOf(startText);
+  let sentenceStartChosen = false;
   if (startIndex < 0 || !hasTargetPunctuation(spokenStart)) {
     const match2 = findPunctuationInsensitiveMatch(session.cleanText, spokenStart, 0, session.cleanText.length);
     if (typeof match2 === "string") {
       if (!match2.includes("ambiguous")) return null;
-      return parseEditPlan({ schemaVersion: 2, draftVersion: session.draftVersion, explanation: `The ${name} start is ambiguous.`, operations: [
-        { id: "ambiguous-quotation-start", type: "insert_before", target: { exactText: spokenStart }, text: open },
-        { id: "unresolved-quotation-end", type: "insert_after", target: punctuationTarget ? { punctuation: punctuationTarget } : { exactText: spokenEnd }, text: close }
-      ] });
+      const sentenceStarts = findTextTargetMatches(session.cleanText, session.paragraphs, spokenStart).filter((candidate) => isSentenceOpeningAt(session.cleanText, candidate.start));
+      if (sentenceStarts.length !== 1) {
+        return parseEditPlan({ schemaVersion: 2, draftVersion: session.draftVersion, explanation: `The ${name} start is ambiguous.`, operations: [
+          { id: "ambiguous-quotation-start", type: "insert_before", target: { exactText: spokenStart }, text: open },
+          { id: "unresolved-quotation-end", type: "insert_after", target: punctuationTarget ? { punctuation: punctuationTarget } : { exactText: spokenEnd }, text: close }
+        ] });
+      }
+      sentenceStartChosen = true;
+      startIndex = sentenceStarts[0].start;
+      startText = session.cleanText.slice(sentenceStarts[0].start, sentenceStarts[0].end);
+    } else {
+      startIndex = match2.start;
+      startText = session.cleanText.slice(match2.start, match2.end);
     }
-    startIndex = match2.start;
-    startText = session.cleanText.slice(match2.start, match2.end);
   }
   if (startIndex < 0) return null;
   const startOccurrence = countExactOccurrences(session.cleanText.slice(0, startIndex), startText) + 1;
@@ -8774,7 +8782,13 @@ function parseDeterministicQuotationRange(instructionTranscript, session) {
       {
         id: "deterministic-open-quotation-range",
         type: "insert_before",
-        target: { exactText: startText, occurrence: startOccurrence },
+        target: {
+          exactText: startText,
+          occurrence: startOccurrence,
+          // Marks the occurrence as deliberately chosen by the sentence-boundary
+          // tie-break so the target normalizer does not discard it as synthetic.
+          ...sentenceStartChosen ? { ignorePunctuationForMatch: false } : {}
+        },
         text: open
       },
       ...!punctuationTarget ? [closeOperation] : []
@@ -9431,7 +9445,7 @@ function applyTargetPunctuationIntent(plan, instruction, session) {
     delete result.ignorePunctuationForMatch;
     if (hasText && explicit) result.ignorePunctuationForMatch = false;
     else if (hasText && hasTargetPunctuation(targetText)) result.ignorePunctuationForMatch = true;
-    if (/^(?:clause-\d+-)?deterministic-(?:open|close)-quotation-range$/u.test(operationId) && !explicit && exact.text) {
+    if (/^(?:clause-\d+-)?deterministic-(?:open|close)-quotation-range$/u.test(operationId) && !explicit && exact.text && target.ignorePunctuationForMatch !== false) {
       const matches = findTextTargetMatches(session.cleanText, session.paragraphs, exact.text, { ignorePunctuationForMatch: true });
       if (matches.length > 1) delete result.occurrence;
     }

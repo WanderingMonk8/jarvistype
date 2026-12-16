@@ -209,7 +209,7 @@ export const COMMAND_DETAILS: Readonly<Record<string, readonly { label: string; 
   ],
   'Wrap with quote marks or brackets': [
     { label: 'A sentence or paragraph', text: 'Say “put quotation marks around the first paragraph,” “put single quotes around the first paragraph,” or “put angle brackets around the second sentence.”' },
-    { label: 'A range', text: 'Say “put single quotes from Start here to end there,” “put angle brackets between X and Y,” or “put quotations around X and Y.”' },
+    { label: 'A range', text: 'Say “put single quotes from Start here to end there,” “put angle brackets between X and Y,” or “put quotations around X and Y.” When the start words appear more than once, a copy that begins a sentence opens the quotation: “put quotations from half a loaf to morning with you” starts at the sentence “Half a loaf.” rather than the same words mid-sentence.' },
     { label: 'Other wording', text: 'Try “quote the first paragraph,” “put the first paragraph in quotes,” or “add single quotes to the first paragraph.”' },
     { label: 'Supported pairs', text: 'Double and single quotes, parentheses, square brackets, curly braces, and angle brackets.' },
   ],

@@ -4315,6 +4315,40 @@ test('does not guess when a punctuation-tolerant quotation start has multiple ma
   assert.equal(generationRequests.length, 0)
 })
 
+test('opens a quotation at the sentence-initial copy of a repeated start phrase', async () => {
+  const userId = 'quotation-sentence-start-user'
+  const chatId = 'quotation-sentence-start-chat'
+  activeChatId = chatId
+  await seedDraft(
+    userId,
+    chatId,
+    'I remember the kiss we shared that night in the parking lot. Half a loaf. I still have half a loaf of bread left. I don’t know why I didn’t finish it. I guess I just wanted to savor it. It’s a good reminder of that Sunday morning with you.',
+  )
+  responses.length = 0
+  generationRequests.length = 0
+  await dispatch(
+    {
+      protocolVersion: PROTOCOL_VERSION,
+      type: 'edit.interpret.request',
+      requestId: 'quotation-sentence-start',
+      operationId: 'quotation-sentence-start-op',
+      chatId,
+      expectedVersion: 1,
+      instructionTranscript: 'Put quotations from half a loaf to morning with you.',
+    },
+    userId,
+  )
+  const response = responses.at(-1)?.payload
+  assert.equal(response?.type, 'edit.proposal.response', JSON.stringify(response))
+  if (response?.type === 'edit.proposal.response') {
+    assert.equal(
+      response.proposal.afterText,
+      'I remember the kiss we shared that night in the parking lot. “Half a loaf. I still have half a loaf of bread left. I don’t know why I didn’t finish it. I guess I just wanted to savor it. It’s a good reminder of that Sunday morning with you.”',
+    )
+  }
+  assert.equal(generationRequests.length, 0)
+})
+
 test('matches a quotation end phrase when the transcript omits punctuation', async () => {
   const userId = 'quotation-end-omitted-punctuation-user'
   const chatId = 'quotation-end-omitted-punctuation-chat'

@@ -694,7 +694,7 @@ var COMMAND_DETAILS = {
   ],
   "Wrap with quote marks or brackets": [
     { label: "A sentence or paragraph", text: "Say \u201Cput quotation marks around the first paragraph,\u201D \u201Cput single quotes around the first paragraph,\u201D or \u201Cput angle brackets around the second sentence.\u201D" },
-    { label: "A range", text: "Say \u201Cput single quotes from Start here to end there,\u201D \u201Cput angle brackets between X and Y,\u201D or \u201Cput quotations around X and Y.\u201D" },
+    { label: "A range", text: "Say \u201Cput single quotes from Start here to end there,\u201D \u201Cput angle brackets between X and Y,\u201D or \u201Cput quotations around X and Y.\u201D When the start words appear more than once, a copy that begins a sentence opens the quotation: \u201Cput quotations from half a loaf to morning with you\u201D starts at the sentence \u201CHalf a loaf.\u201D rather than the same words mid-sentence." },
     { label: "Other wording", text: "Try \u201Cquote the first paragraph,\u201D \u201Cput the first paragraph in quotes,\u201D or \u201Cadd single quotes to the first paragraph.\u201D" },
     { label: "Supported pairs", text: "Double and single quotes, parentheses, square brackets, curly braces, and angle brackets." }
   ],

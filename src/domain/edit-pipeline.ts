@@ -2306,7 +2306,7 @@ function alignReplacementInitialCasing(
   return lowered ? `${lowered.text}${replacement.slice(lowered.end)}` : replacement
 }
 
-function isSentenceOpeningAt(text: string, point: number): boolean {
+export function isSentenceOpeningAt(text: string, point: number): boolean {
   const before = text.slice(0, point)
   if (/(?:^|\n{2,}|[.?!\u2026][\u201d\u2019"']?(?:[ \t]+|$))[ \t]*[\u201c\u2018"'([{]*[ \t]*$/u.test(before))
     return true

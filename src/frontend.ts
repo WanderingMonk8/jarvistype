@@ -200,7 +200,7 @@ export const COMMAND_DETAILS: Readonly<Record<string, readonly { label: string; 
   Quotations: [
     { label: 'Double quotes', text: 'Say “quote” or “quotation” at both ends. You can also say “begin speech” (or “again speech”) and “end speech”; “beginning speech” / “ending speech” and “begins speech” / “ends speech” work too. The closing command’s sentence punctuation becomes the quotation’s ending punctuation: “begin speech, abcd, end speech?” gives “Abcd?”. A pause comma before the closing command is dropped, but a following dialogue tag keeps it inside: “end speech, she said” gives “Abcd,” she said.' },
     { label: 'Single quotes', text: 'Say “single quote” or “single quotation” at both ends, or “begin single” and “end single.”' },
-    { label: 'Explicit markers', text: 'Use “open quote … close quote,” “open quotation mark … close quotation mark,” “open double quotation mark … close double quotation mark,” “open single quote … close single quote,” or “open single quotation mark … close single quotation mark.”' },
+    { label: 'Explicit markers', text: 'Use “open quote … close quote,” “open quotation mark … close quotation mark,” “open double quotation mark … close double quotation mark,” “open single quote … close single quote,” or “open single quotation mark … close single quotation mark.” If transcription already rendered the marks, the command does not add another, so you still get exactly one pair; a command on its own, such as “open quote” or “close bracket,” produces one mark.' },
   ],
   'Open or close a wrapper pair in place': [
     { label: 'One marker', text: 'Say “open quote the first sentence” or “close quote the first sentence.” Open inserts before the target; close inserts after it.' },

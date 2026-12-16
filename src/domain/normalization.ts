@@ -731,17 +731,10 @@ function replaceSpokenQuotationCommands(
   const marks: string[] = []
   const reasons: string[] = []
   const generatedOpeningMarker = '\uE002'
-  let text = input
-    .replace(/(\bopen quote\b[.,;:!?…—–-]*)[ \t]*["“”]/gi, '$1')
-    .replace(/["“”][ \t]*(\bclose quote\b)/gi, '$1')
-    .replace(/(\bopen quotation mark\b[.,;:!?…—–-]*)[ \t]*["“”]/gi, '$1')
-    .replace(/["“”][ \t]*(\bclose quotation mark\b)/gi, '$1')
-    .replace(/(\bopen double quotation mark\b[.,;:!?…—–-]*)[ \t]*["“”]/gi, '$1')
-    .replace(/["“”][ \t]*(\bclose double quotation mark\b)/gi, '$1')
-    .replace(/(\bopen single quote\b[.,;:!?…—–-]*)[ \t]*['‘’]/gi, '$1')
-    .replace(/['‘’][ \t]*(\bclose single quote\b)/gi, '$1')
-    .replace(/(\bopen single quotation mark\b[.,;:!?…—–-]*)[ \t]*['‘’]/gi, '$1')
-    .replace(/['‘’][ \t]*(\bclose single quotation mark\b)/gi, '$1')
+  // The provider often renders the very marks the speaker asked for and leaves
+  // the spoken command beside them. Normalize so each command contributes one
+  // mark instead of duplicating the rendered one.
+  let text = normalizeProviderMarksBesideCommands(input)
 
   const replaceGuardedAliasPair = (
     beginPhrase: string,
@@ -861,8 +854,120 @@ function replaceSpokenQuotationCommands(
   replacePaired(/(,?[ \t]*)\b(?<!single\s)(?:quote|quotation)\b([.,;:!?…—–-]*)/gi, '“', '”', 'quote')
 
   text = formatGeneratedQuotationOpenings(text, generatedOpeningMarker)
+  // Any remaining doubled marks collapse so a quotation is opened and closed
+  // exactly once.
+  text = collapseDuplicateEnclosureMarks(text)
 
   return { text, marks, reasons }
+}
+
+/**
+ * Collapse a doubled enclosure so it opens and closes exactly once. Only a
+ * directly duplicated opening or closing mark is merged, so nested enclosures
+ * ("(“x”)") keep their inner pair.
+ */
+function collapseDuplicateEnclosureMarks(input: string): string {
+  const pairs: ReadonlyArray<readonly [string, string]> = [
+    ['“', '”'],
+    ['‘', '’'],
+    ['(', ')'],
+    ['[', ']'],
+    ['{', '}'],
+    ['<', '>'],
+  ]
+  let text = input
+  for (const [opening, closing] of pairs) {
+    text = text
+      .replace(new RegExp(`${escapeRegExp(opening)}{2,}`, 'gu'), opening)
+      .replace(new RegExp(`${escapeRegExp(closing)}{2,}`, 'gu'), closing)
+  }
+  // A doubled straight/curly quote is still a duplicate of the same family.
+  text = text.replace(/“+/gu, '“').replace(/”+/gu, '”').replace(/‘+/gu, '‘').replace(/’+/gu, '’')
+  return text
+}
+
+/**
+ * Remove enclosure marks or commands that a provider rendered beside a spoken
+ * enclosure command, so the command supplies the only opening and closing mark.
+ *
+ * Handles the three shapes a provider produces:
+ *  - the pair is already rendered and both commands remain:
+ *    "Open quote “hello” close quote" → "“hello”"
+ *  - only one side is rendered and its command remains:
+ *    "“Open quote hello" → "“hello", "hello close quote”" → "hello”"
+ *  - commands wrap an already-rendered pair, possibly with a comma after the
+ *    opening command: "“Open quote, hello, close quote”" → "“hello”"
+ *
+ * Commands with no rendered mark beside them are left to the existing command
+ * replacement, so "Open quote hello" still opens and "Open quote" alone still
+ * yields one mark.
+ */
+function normalizeProviderMarksBesideCommands(input: string): string {
+  const baseName =
+    '(?:double\\s+|single\\s+|curly\\s+|angle\\s+)?(?:quotation\\s+marks?|quotes?|quotation|speech|single|parenthes[ie]s|paren|brackets?|braces?)'
+  const pairs: ReadonlyArray<{ opening: string; closing: string; name: string }> = [
+    { opening: '“', closing: '”', name: baseName },
+    { opening: '‘', closing: '’', name: baseName },
+    { opening: '(', closing: ')', name: '(?:paren(?:thesis)?s?|parenthes[ie]s)' },
+    { opening: '[', closing: ']', name: '(?:square\\s+)?brackets?' },
+    { opening: '{', closing: '}', name: '(?:(?:curly|angle)\\s+)?braces?' },
+    { opening: '<', closing: '>', name: '(?:(?:curly|angle|lower)\\s+)?(?:angle\\s+)?brackets?' },
+  ]
+  let text = input
+  // "“Open quote, hello, close quote”": the provider quoted the whole command.
+  // The commands stay; the enclosing quotes and the comma after the opening
+  // command are dropped so ordinary command handling produces one pair.
+  text = text.replace(
+    new RegExp(
+      `[“"']([ \\t]*)(\\b(?:open|begin(?:ning|s)?|again)\\s+(?:the\\s+)?${baseName}\\b)[ \\t]*([\\s\\S]*?)[ \\t]*(${`\\b(?:close|end(?:ing|s)?|ends)\\s+(?:the\\s+)?${baseName}\\b`})[ \\t]*[”"']`,
+      'giu',
+    ),
+    (_whole: string, _space: string, opening: string, content: string, closing: string) => {
+      const opener = opening.replace(/[,;:]+$/u, '').trim()
+      const body = content.replace(/^[\s,;:—–-]+/u, '').replace(/[\s,;:—–-]+$/u, '').trim()
+      if (!body) return _whole
+      return `${opener} ${body} ${closing}`
+    },
+  )
+  // A command that the provider already rendered as a quote pair may come from a
+  // bare "quote … quote" command. Treat the pair like a spoken command so the
+  // remaining handling produces exactly one pair.
+  text = text.replace(
+    new RegExp(`[“"']([ \\t]*)(\\b(?:quote|quotation)\\b)[ \\t]*([\\s\\S]*?)[ \\t]*(\\b(?:quote|quotation)\\b)[ \\t]*[”"']`, 'giu'),
+    (_whole: string, _space: string, opening: string, content: string, closing: string) => {
+      const body = content.replace(/^[\s,;:—–-]+/u, '').replace(/[\s,;:—–-]+$/u, '').trim()
+      if (!body) return _whole
+      return `${opening} ${body} ${closing}`
+    },
+  )
+  // A lone comma directly after an opening command is paused punctuation, not
+  // part of the quoted words: "Open quote, hello" opens at "hello".
+  text = text.replace(
+    new RegExp(`(\\b(?:open|begin(?:ning|s)?|again)\\s+(?:the\\s+)?${baseName}\\b)[,;:]+[ \\t]*`, 'giu'),
+    '$1 ',
+  )
+  for (const { opening, closing, name } of pairs) {
+    const openCommand = `\\b(?:open|begin(?:ning|s)?|again)\\s+(?:the\\s+)?${name}\\b`
+    const closeCommand = `\\b(?:close|end(?:ing|s)?|ends)\\s+(?:the\\s+)?${name}\\b`
+    const trailing = '([.,;:!?…—–-]*)'
+    text = text
+      // "Open bracket [hello] close bracket." → keep the rendered pair and the
+      // sentence punctuation that followed the command.
+      .replace(new RegExp(`(?:${openCommand})[.,;:!?…—–-]*[ \\t]*(${escapeRegExp(opening)})`, 'giu'), '$1')
+      .replace(
+        new RegExp(`(${escapeRegExp(closing)})[ \\t]*(?:${closeCommand})${trailing}`, 'giu'),
+        (_whole: string, mark: string, punctuation: string) => {
+          // The closing command's sentence punctuation belongs inside the mark,
+          // matching the convention used when the command supplies the mark.
+          const terminal = punctuation.replace(/[^.!?…]/gu, '')
+          return terminal ? `${terminal}${mark}` : `${mark}${punctuation}`
+        },
+      )
+      // "“Open quote hello" and "hello close quote”".
+      .replace(new RegExp(`${escapeRegExp(opening)}[ \\t]*(?:${openCommand})[.,;:!?…—–-]*`, 'giu'), opening)
+      .replace(new RegExp(`(?:${closeCommand})[ \\t]*${escapeRegExp(closing)}`, 'giu'), closing)
+  }
+  return text
 }
 
 function hasNaturalAliasUsage(text: string): boolean {

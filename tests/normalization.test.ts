@@ -674,6 +674,66 @@ test('closing enclosure commands inherit their sentence punctuation and drop the
   }
 })
 
+test('keeps exactly one pair of marks when a provider renders an enclosure beside its command', () => {
+  for (const [raw, expected] of [
+    // Provider already rendered the pair and left both commands in place.
+    ['Open quote “hello” close quote', '“hello”'],
+    ['Open quote “hello” close quote.', '“hello.”'],
+    ['Open single quote ‘hello’ close single quote', '‘hello’'],
+    ['Open bracket [hello] close bracket', '[hello]'],
+    ['Open parenthesis (hello) close parenthesis', '(hello)'],
+    ['Open brace {hello} close brace', '{hello}'],
+    ['Open angle bracket <hello> close angle bracket', '<hello>'],
+    ['Begin speech “hello” end speech', '“hello”'],
+    // Provider quoted the whole command.
+    ['“Open quote, hello, close quote”', '“Hello”'],
+    ['“quote, hello, quote”', '“Hello”'],
+    // Provider rendered only one side.
+    ['“Open quote hello', '“hello'],
+    ['“Open quote, hello', '“hello'],
+    ['hello close quote”', 'Hello”'],
+    // A doubled pair collapses to one.
+    ['““hello””', '“hello”'],
+  ] as const) {
+    assert.equal(normalizeDeterministically(raw, []).text, expected, raw)
+  }
+})
+
+test('a command set in isolation still contributes exactly one mark', () => {
+  for (const [raw, expected] of [
+    ['Open quote', '“'],
+    ['“Open quote', '“'],
+    ['“Open quote,', '“'],
+    ['Close quote', '”'],
+    ['close quote”', '”'],
+    ['Open single quote', '‘'],
+    ['Close single quote', '’'],
+    ['Open bracket', '['],
+    ['[Open bracket', '['],
+    ['Close bracket', ']'],
+    ['close bracket]', ']'],
+    ['Open parenthesis', '('],
+    ['Close parenthesis', ')'],
+    ['Open brace', '{'],
+    ['Close brace', '}'],
+    ['Open angle bracket', '<'],
+    ['Close angle bracket', '>'],
+  ] as const) {
+    assert.equal(normalizeDeterministically(raw, []).text, expected, raw)
+  }
+})
+
+test('leaves an ordinary rendered quotation untouched', () => {
+  for (const raw of [
+    'She said “hello” and left.',
+    'He paused, then said, "I will wait."',
+    'The sign read ‘Closed’.',
+    'I passed [the old mill] on the way.',
+  ]) {
+    assert.equal(normalizeDeterministically(raw, []).text, raw, raw)
+  }
+})
+
 test('does not duplicate provider-rendered quotation marks beside spoken quote commands', () => {
   assert.equal(
     normalizeDeterministically(

@@ -4807,7 +4807,7 @@ function replaceSpokenQuotationCommands(input, hasLiteralQuoteContext) {
   const marks = [];
   const reasons = [];
   const generatedOpeningMarker = "\uE002";
-  let text = input.replace(/(\bopen quote\b[.,;:!?…—–-]*)[ \t]*["“”]/gi, "$1").replace(/["“”][ \t]*(\bclose quote\b)/gi, "$1").replace(/(\bopen quotation mark\b[.,;:!?…—–-]*)[ \t]*["“”]/gi, "$1").replace(/["“”][ \t]*(\bclose quotation mark\b)/gi, "$1").replace(/(\bopen double quotation mark\b[.,;:!?…—–-]*)[ \t]*["“”]/gi, "$1").replace(/["“”][ \t]*(\bclose double quotation mark\b)/gi, "$1").replace(/(\bopen single quote\b[.,;:!?…—–-]*)[ \t]*['‘’]/gi, "$1").replace(/['‘’][ \t]*(\bclose single quote\b)/gi, "$1").replace(/(\bopen single quotation mark\b[.,;:!?…—–-]*)[ \t]*['‘’]/gi, "$1").replace(/['‘’][ \t]*(\bclose single quotation mark\b)/gi, "$1");
+  let text = normalizeProviderMarksBesideCommands(input);
   const replaceGuardedAliasPair = (beginPhrase, endPhrase, opening, closing, reason) => {
     if (hasLiteralQuoteContext) return;
     const recoveredClosing = recoverMistranscribedClosingAlias(text, beginPhrase, endPhrase);
@@ -4905,7 +4905,73 @@ function replaceSpokenQuotationCommands(input, hasLiteralQuoteContext) {
   replacePaired(/(,?[ \t]*)\bsingle (?:quote|quotation)\b([.,;:!?…—–-]*)/gi, "\u2018", "\u2019", "single quote");
   replacePaired(/(,?[ \t]*)\b(?<!single\s)(?:quote|quotation)\b([.,;:!?…—–-]*)/gi, "\u201C", "\u201D", "quote");
   text = formatGeneratedQuotationOpenings(text, generatedOpeningMarker);
+  text = collapseDuplicateEnclosureMarks(text);
   return { text, marks, reasons };
+}
+function collapseDuplicateEnclosureMarks(input) {
+  const pairs = [
+    ["\u201C", "\u201D"],
+    ["\u2018", "\u2019"],
+    ["(", ")"],
+    ["[", "]"],
+    ["{", "}"],
+    ["<", ">"]
+  ];
+  let text = input;
+  for (const [opening, closing] of pairs) {
+    text = text.replace(new RegExp(`${escapeRegExp2(opening)}{2,}`, "gu"), opening).replace(new RegExp(`${escapeRegExp2(closing)}{2,}`, "gu"), closing);
+  }
+  text = text.replace(/“+/gu, "\u201C").replace(/”+/gu, "\u201D").replace(/‘+/gu, "\u2018").replace(/’+/gu, "\u2019");
+  return text;
+}
+function normalizeProviderMarksBesideCommands(input) {
+  const baseName = "(?:double\\s+|single\\s+|curly\\s+|angle\\s+)?(?:quotation\\s+marks?|quotes?|quotation|speech|single|parenthes[ie]s|paren|brackets?|braces?)";
+  const pairs = [
+    { opening: "\u201C", closing: "\u201D", name: baseName },
+    { opening: "\u2018", closing: "\u2019", name: baseName },
+    { opening: "(", closing: ")", name: "(?:paren(?:thesis)?s?|parenthes[ie]s)" },
+    { opening: "[", closing: "]", name: "(?:square\\s+)?brackets?" },
+    { opening: "{", closing: "}", name: "(?:(?:curly|angle)\\s+)?braces?" },
+    { opening: "<", closing: ">", name: "(?:(?:curly|angle|lower)\\s+)?(?:angle\\s+)?brackets?" }
+  ];
+  let text = input;
+  text = text.replace(
+    new RegExp(
+      `[\u201C"']([ \\t]*)(\\b(?:open|begin(?:ning|s)?|again)\\s+(?:the\\s+)?${baseName}\\b)[ \\t]*([\\s\\S]*?)[ \\t]*(${`\\b(?:close|end(?:ing|s)?|ends)\\s+(?:the\\s+)?${baseName}\\b`})[ \\t]*[\u201D"']`,
+      "giu"
+    ),
+    (_whole, _space, opening, content, closing) => {
+      const opener = opening.replace(/[,;:]+$/u, "").trim();
+      const body = content.replace(/^[\s,;:—–-]+/u, "").replace(/[\s,;:—–-]+$/u, "").trim();
+      if (!body) return _whole;
+      return `${opener} ${body} ${closing}`;
+    }
+  );
+  text = text.replace(
+    new RegExp(`[\u201C"']([ \\t]*)(\\b(?:quote|quotation)\\b)[ \\t]*([\\s\\S]*?)[ \\t]*(\\b(?:quote|quotation)\\b)[ \\t]*[\u201D"']`, "giu"),
+    (_whole, _space, opening, content, closing) => {
+      const body = content.replace(/^[\s,;:—–-]+/u, "").replace(/[\s,;:—–-]+$/u, "").trim();
+      if (!body) return _whole;
+      return `${opening} ${body} ${closing}`;
+    }
+  );
+  text = text.replace(
+    new RegExp(`(\\b(?:open|begin(?:ning|s)?|again)\\s+(?:the\\s+)?${baseName}\\b)[,;:]+[ \\t]*`, "giu"),
+    "$1 "
+  );
+  for (const { opening, closing, name } of pairs) {
+    const openCommand = `\\b(?:open|begin(?:ning|s)?|again)\\s+(?:the\\s+)?${name}\\b`;
+    const closeCommand = `\\b(?:close|end(?:ing|s)?|ends)\\s+(?:the\\s+)?${name}\\b`;
+    const trailing = "([.,;:!?\u2026\u2014\u2013-]*)";
+    text = text.replace(new RegExp(`(?:${openCommand})[.,;:!?\u2026\u2014\u2013-]*[ \\t]*(${escapeRegExp2(opening)})`, "giu"), "$1").replace(
+      new RegExp(`(${escapeRegExp2(closing)})[ \\t]*(?:${closeCommand})${trailing}`, "giu"),
+      (_whole, mark, punctuation) => {
+        const terminal = punctuation.replace(/[^.!?…]/gu, "");
+        return terminal ? `${terminal}${mark}` : `${mark}${punctuation}`;
+      }
+    ).replace(new RegExp(`${escapeRegExp2(opening)}[ \\t]*(?:${openCommand})[.,;:!?\u2026\u2014\u2013-]*`, "giu"), opening).replace(new RegExp(`(?:${closeCommand})[ \\t]*${escapeRegExp2(closing)}`, "giu"), closing);
+  }
+  return text;
 }
 function hasNaturalAliasUsage(text) {
   return /\b(?:begin(?:ning|s)?|again|end(?:ing|s)?)\s+(?:speech|single)\s+(?:therapy|recognition|synthesis|training|class|course|pathology|development|delay|disorder|exercise|practice|section|segment|act)\b/iu.test(

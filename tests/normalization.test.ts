@@ -699,6 +699,32 @@ test('keeps exactly one pair of marks when a provider renders an enclosure besid
   }
 })
 
+test('removes a leftover enclosure command beside an already-rendered mark', () => {
+  for (const [raw, expected] of [
+    // Closing side: provider rendered the closing mark, command stayed literal.
+    ['"Help undress me, my loves," close quote.', '"Help undress me, my loves."'],
+    ['“Help undress me, my loves,” close quote.', '“Help undress me, my loves.”'],
+    ["'Help undress me,' close single quote.", "'Help undress me.'"],
+    ['[Hello there] close bracket.', '[Hello there.]'],
+    ['(Hello there) close parenthesis.', '(Hello there.)'],
+    ['{Hello there} close brace.', '{Hello there.}'],
+    ['<Hello there> close angle bracket.', '<Hello there.>'],
+    // Opening side: provider rendered the opening mark.
+    ['Open quote "hello there."', '"hello there."'],
+    ['Open quote “hello there.”', '“hello there.”'],
+    ["Open single quote 'hello there.'", "'hello there.'"],
+    ['Open bracket [hello there.]', '[hello there.]'],
+    // Both sides rendered with a leftover command on each.
+    ['Open quote "hello there" close quote.', '"hello there."'],
+    // A dialogue tag keeps its comma inside.
+    ['"Hello there," close quote, she said.', '"Hello there," she said.'],
+    // An ordinary prose quotation stays untouched.
+    ['She said "hello" and left.', 'She said "hello" and left.'],
+  ] as const) {
+    assert.equal(normalizeDeterministically(raw, []).text, expected, raw)
+  }
+})
+
 test('a command set in isolation still contributes exactly one mark', () => {
   for (const [raw, expected] of [
     ['Open quote', '“'],

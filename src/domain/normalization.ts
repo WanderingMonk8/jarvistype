@@ -905,6 +905,8 @@ function collapseDuplicateEnclosureMarks(input: string): string {
 function normalizeProviderMarksBesideCommands(input: string): string {
   const baseName =
     '(?:double\\s+|single\\s+|curly\\s+|angle\\s+)?(?:quotation\\s+marks?|quotes?|quotation|speech|single|parenthes[ie]s|paren|brackets?|braces?)'
+  // For quotes the provider may render either the curly or the straight mark,
+  // and a straight mark can stand in for both sides of the pair.
   const pairs: ReadonlyArray<{ opening: string; closing: string; name: string }> = [
     { opening: '“', closing: '”', name: baseName },
     { opening: '‘', closing: '’', name: baseName },
@@ -950,22 +952,28 @@ function normalizeProviderMarksBesideCommands(input: string): string {
     const openCommand = `\\b(?:open|begin(?:ning|s)?|again)\\s+(?:the\\s+)?${name}\\b`
     const closeCommand = `\\b(?:close|end(?:ing|s)?|ends)\\s+(?:the\\s+)?${name}\\b`
     const trailing = '([.,;:!?…—–-]*)'
+    // A straight quote can be either side of the pair, so accept it wherever the
+    // family's own mark appears.
+    const openingMark = opening === '“' ? '[“"]' : opening === '‘' ? "[‘']" : escapeRegExp(opening)
+    const closingMark = closing === '”' ? '[”"]' : closing === '’' ? "[’']" : escapeRegExp(closing)
     text = text
       // "Open bracket [hello] close bracket." → keep the rendered pair and the
       // sentence punctuation that followed the command.
-      .replace(new RegExp(`(?:${openCommand})[.,;:!?…—–-]*[ \\t]*(${escapeRegExp(opening)})`, 'giu'), '$1')
+      .replace(new RegExp(`(?:${openCommand})[.,;:!?…—–-]*[ \\t]*(${openingMark})`, 'giu'), '$1')
       .replace(
-        new RegExp(`(${escapeRegExp(closing)})[ \\t]*(?:${closeCommand})${trailing}`, 'giu'),
+        new RegExp(`(${closingMark})[ \\t]*(?:${closeCommand})${trailing}`, 'giu'),
         (_whole: string, mark: string, punctuation: string) => {
           // The closing command's sentence punctuation belongs inside the mark,
-          // matching the convention used when the command supplies the mark.
+          // matching the convention used when the command supplies the mark. A
+          // comma is the command's own pause punctuation and is dropped, just as
+          // it is when the command supplies the closing mark.
           const terminal = punctuation.replace(/[^.!?…]/gu, '')
-          return terminal ? `${terminal}${mark}` : `${mark}${punctuation}`
+          return terminal ? `${terminal}${mark}` : mark
         },
       )
       // "“Open quote hello" and "hello close quote”".
-      .replace(new RegExp(`${escapeRegExp(opening)}[ \\t]*(?:${openCommand})[.,;:!?…—–-]*`, 'giu'), opening)
-      .replace(new RegExp(`(?:${closeCommand})[ \\t]*${escapeRegExp(closing)}`, 'giu'), closing)
+      .replace(new RegExp(`${openingMark}[ \\t]*(?:${openCommand})[.,;:!?…—–-]*`, 'giu'), opening)
+      .replace(new RegExp(`(?:${closeCommand})[ \\t]*${closingMark}`, 'giu'), closing)
   }
   return text
 }

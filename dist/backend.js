@@ -4963,13 +4963,15 @@ function normalizeProviderMarksBesideCommands(input) {
     const openCommand = `\\b(?:open|begin(?:ning|s)?|again)\\s+(?:the\\s+)?${name}\\b`;
     const closeCommand = `\\b(?:close|end(?:ing|s)?|ends)\\s+(?:the\\s+)?${name}\\b`;
     const trailing = "([.,;:!?\u2026\u2014\u2013-]*)";
-    text = text.replace(new RegExp(`(?:${openCommand})[.,;:!?\u2026\u2014\u2013-]*[ \\t]*(${escapeRegExp2(opening)})`, "giu"), "$1").replace(
-      new RegExp(`(${escapeRegExp2(closing)})[ \\t]*(?:${closeCommand})${trailing}`, "giu"),
+    const openingMark = opening === "\u201C" ? '[\u201C"]' : opening === "\u2018" ? "[\u2018']" : escapeRegExp2(opening);
+    const closingMark = closing === "\u201D" ? '[\u201D"]' : closing === "\u2019" ? "[\u2019']" : escapeRegExp2(closing);
+    text = text.replace(new RegExp(`(?:${openCommand})[.,;:!?\u2026\u2014\u2013-]*[ \\t]*(${openingMark})`, "giu"), "$1").replace(
+      new RegExp(`(${closingMark})[ \\t]*(?:${closeCommand})${trailing}`, "giu"),
       (_whole, mark, punctuation) => {
         const terminal = punctuation.replace(/[^.!?…]/gu, "");
-        return terminal ? `${terminal}${mark}` : `${mark}${punctuation}`;
+        return terminal ? `${terminal}${mark}` : mark;
       }
-    ).replace(new RegExp(`${escapeRegExp2(opening)}[ \\t]*(?:${openCommand})[.,;:!?\u2026\u2014\u2013-]*`, "giu"), opening).replace(new RegExp(`(?:${closeCommand})[ \\t]*${escapeRegExp2(closing)}`, "giu"), closing);
+    ).replace(new RegExp(`${openingMark}[ \\t]*(?:${openCommand})[.,;:!?\u2026\u2014\u2013-]*`, "giu"), opening).replace(new RegExp(`(?:${closeCommand})[ \\t]*${closingMark}`, "giu"), closing);
   }
   return text;
 }

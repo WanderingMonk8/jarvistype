@@ -629,6 +629,30 @@ test('drops a provider period attached to a closing quote command after terminal
   )
 })
 
+test('accepts plural enclosure command names', () => {
+  for (const [raw, expected] of [
+    ['Open quotes, hello there, close quotes.', '“Hello there.”'],
+    ['Open quotes hello there close quotes', '“Hello there”'],
+    ['Open quotes, abcd, close quotes?', '“Abcd?”'],
+    ['Open quotes', '“'],
+    ['Close quotes', '”'],
+    ['Open quotes “hello” close quotes', '“hello”'],
+    ['Open single quotes, hi, close single quotes.', '‘Hi.’'],
+    ['Open quotation marks, hi, close quotation marks.', '“Hi.”'],
+    ['Open double quotation marks, hi, close double quotation marks.', '“Hi.”'],
+    ['Open single quotation marks, hi, close single quotation marks.', '‘Hi.’'],
+    ['Open parentheses, hi, close parentheses.', '(hi).'],
+    ['Open parens, hi, close parens.', '(hi).'],
+    ['Open brackets, hi, close brackets.', '[hi].'],
+    ['Open braces, hi, close braces.', '{hi}.'],
+    ['Open curly braces, hi, close curly braces.', '{hi}.'],
+    ['Open curly brackets, hi, close curly brackets.', '{hi}.'],
+    ['Open angle brackets, hi, close angle brackets.', '<hi>.'],
+  ] as const) {
+    assert.equal(normalizeDeterministically(raw, []).text, expected, raw)
+  }
+})
+
 test('closing enclosure commands inherit their sentence punctuation and drop the pause comma', () => {
   for (const [raw, expected] of [
     ['Begin speech, abcd, end speech', '“Abcd”'],

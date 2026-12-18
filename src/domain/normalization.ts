@@ -59,12 +59,42 @@ export const SPOKEN_PUNCTUATION_COMMAND_PHRASES = [
   'asterisk',
   'open quote',
   'close quote',
+  'open quotes',
+  'close quotes',
   'quote',
   'quotation',
   'open single quote',
   'close single quote',
+  'open single quotes',
+  'close single quotes',
   'single quote',
   'single quotation',
+  'open quotation mark',
+  'close quotation mark',
+  'open quotation marks',
+  'close quotation marks',
+  'open double quotation mark',
+  'close double quotation mark',
+  'open double quotation marks',
+  'close double quotation marks',
+  'open single quotation mark',
+  'close single quotation mark',
+  'open single quotation marks',
+  'close single quotation marks',
+  'open parentheses',
+  'close parentheses',
+  'open parens',
+  'close parens',
+  'open brackets',
+  'close brackets',
+  'open angle brackets',
+  'close angle brackets',
+  'open braces',
+  'close braces',
+  'open curly braces',
+  'close curly braces',
+  'open curly brackets',
+  'close curly brackets',
   'begin speech',
   'again speech',
   'end speech',
@@ -81,35 +111,35 @@ export const SPOKEN_PUNCTUATION_COMMAND_PHRASES = [
  * pause between the dictated words and the command, not part of the content.
  */
 const PAUSE_BEFORE_CLOSING_ENCLOSURE = new RegExp(
-  `[ \\t]*,[ \\t]*(?=\\b(?:close\\s+(?:paren(?:thesis)?|bracket|angle\\s+bracket|curly\\s+brace|curly\\s+bracket|brace)|end\\s+(?:bracket|angle\\s+bracket))\\b)`,
+  `[ \\t]*,[ \\t]*(?=\\b(?:close\\s+(?:paren(?:thesis)?s?|parenthes[ie]s|parens?|brackets?|angle\\s+brackets?|curly\\s+braces?|curly\\s+brackets?|braces?)|end\\s+(?:brackets?|angle\\s+brackets?))\\b)`,
   'giu',
 )
 
 const PUNCTUATION: Array<[RegExp, string, string]> = [
   [/\bnew paragraph\b([.,;:!?…—–-]*)/gi, '\n\n', 'new paragraph'],
   [/\bnew line\b([.,;:!?…—–-]*)/gi, '\n', 'new line'],
-  [/\bopen (?:parenthesis|paren)\b([.,;:!?…—–-]*)/gi, '(', 'open parenthesis'],
-  [/\bclose (?:parenthesis|paren)\b([.,;:!?…—–-]*)/gi, ')', 'close parenthesis'],
-  [/\bopen bracket\b([.,;:!?…—–-]*)/gi, '[', 'open bracket'],
-  [/\bclose bracket\b([.,;:!?…—–-]*)/gi, ']', 'close bracket'],
-  [/\bbegin bracket\b([.,;:!?…—–-]*)/gi, '<', 'begin bracket'],
-  [/\bend bracket\b([.,;:!?…—–-]*)/gi, '>', 'end bracket'],
-  [/\bopen angle bracket\b([.,;:!?…—–-]*)/gi, '<', 'open angle bracket'],
-  [/\bclose angle bracket\b([.,;:!?…—–-]*)/gi, '>', 'close angle bracket'],
-  [/\bbegin angle bracket\b([.,;:!?…—–-]*)/gi, '<', 'begin angle bracket'],
-  [/\bend angle bracket\b([.,;:!?…—–-]*)/gi, '>', 'end angle bracket'],
-  [/\bopen brace\b([.,;:!?…—–-]*)/gi, '{', 'open brace'],
-  [/\bclose brace\b([.,;:!?…—–-]*)/gi, '}', 'close brace'],
-  [/\bopen curly brace\b([.,;:!?…—–-]*)/gi, '{', 'open curly brace'],
-  [/\bclose curly brace\b([.,;:!?…—–-]*)/gi, '}', 'close curly brace'],
-  [/\bopen curly bracket\b([.,;:!?…—–-]*)/gi, '{', 'open curly bracket'],
-  [/\bclose curly bracket\b([.,;:!?…—–-]*)/gi, '}', 'close curly bracket'],
-  [/\bopen quotation mark\b([.,;:!?…—–-]*)/gi, '“', 'open quotation mark'],
-  [/\bclose quotation mark\b([.,;:!?…—–-]*)/gi, '”', 'close quotation mark'],
-  [/\bopen double quotation mark\b([.,;:!?…—–-]*)/gi, '“', 'open double quotation mark'],
-  [/\bclose double quotation mark\b([.,;:!?…—–-]*)/gi, '”', 'close double quotation mark'],
-  [/\bopen single quotation mark\b([.,;:!?…—–-]*)/gi, '‘', 'open single quotation mark'],
-  [/\bclose single quotation mark\b([.,;:!?…—–-]*)/gi, '’', 'close single quotation mark'],
+  [/\bopen (?:parenthes[ie]s|parens?)\b([.,;:!?…—–-]*)/gi, '(', 'open parenthesis'],
+  [/\bclose (?:parenthes[ie]s|parens?)\b([.,;:!?…—–-]*)/gi, ')', 'close parenthesis'],
+  [/\bopen brackets?\b([.,;:!?…—–-]*)/gi, '[', 'open bracket'],
+  [/\bclose brackets?\b([.,;:!?…—–-]*)/gi, ']', 'close bracket'],
+  [/\bbegin brackets?\b([.,;:!?…—–-]*)/gi, '<', 'begin bracket'],
+  [/\bend brackets?\b([.,;:!?…—–-]*)/gi, '>', 'end bracket'],
+  [/\bopen angle brackets?\b([.,;:!?…—–-]*)/gi, '<', 'open angle bracket'],
+  [/\bclose angle brackets?\b([.,;:!?…—–-]*)/gi, '>', 'close angle bracket'],
+  [/\bbegin angle brackets?\b([.,;:!?…—–-]*)/gi, '<', 'begin angle bracket'],
+  [/\bend angle brackets?\b([.,;:!?…—–-]*)/gi, '>', 'end angle bracket'],
+  [/\bopen braces?\b([.,;:!?…—–-]*)/gi, '{', 'open brace'],
+  [/\bclose braces?\b([.,;:!?…—–-]*)/gi, '}', 'close brace'],
+  [/\bopen curly braces?\b([.,;:!?…—–-]*)/gi, '{', 'open curly brace'],
+  [/\bclose curly braces?\b([.,;:!?…—–-]*)/gi, '}', 'close curly brace'],
+  [/\bopen curly brackets?\b([.,;:!?…—–-]*)/gi, '{', 'open curly bracket'],
+  [/\bclose curly brackets?\b([.,;:!?…—–-]*)/gi, '}', 'close curly bracket'],
+  [/\bopen quotation marks?\b([.,;:!?…—–-]*)/gi, '“', 'open quotation mark'],
+  [/\bclose quotation marks?\b([.,;:!?…—–-]*)/gi, '”', 'close quotation mark'],
+  [/\bopen double quotation marks?\b([.,;:!?…—–-]*)/gi, '“', 'open double quotation mark'],
+  [/\bclose double quotation marks?\b([.,;:!?…—–-]*)/gi, '”', 'close double quotation mark'],
+  [/\bopen single quotation marks?\b([.,;:!?…—–-]*)/gi, '‘', 'open single quotation mark'],
+  [/\bclose single quotation marks?\b([.,;:!?…—–-]*)/gi, '’', 'close single quotation mark'],
   [/\bquestion mark\b([.,;:!?…—–-]*)/gi, '?', 'question mark'],
   [/\bexclamation(?: (?:mark|point))?\b([.,;:!?…—–-]*)/gi, '!', 'exclamation mark'],
   [/\bsemi[ -]?colon\b([.,;:!?…—–-]*)/gi, ';', 'semicolon'],
@@ -137,7 +167,7 @@ const TERMINAL_BEFORE_BOUNDARY_COMMAND = new RegExp(
 )
 
 const SPOKEN_PUNCTUATION_TERM_SOURCE =
-  'open single quote|close single quote|open quote|close quote|single quotation|single quotation mark|single quote|beginning speech|ending speech|begins speech|ends speech|begin speech|again speech|end speech|begin single|end single|open quotation mark|close quotation mark|open double quotation mark|close double quotation mark|open single quotation mark|close single quotation mark|quotation|quote|new paragraph|new line|open (?:parenthesis|paren)|close (?:parenthesis|paren)|open bracket|close bracket|begin bracket|end bracket|open angle bracket|close angle bracket|begin angle bracket|end angle bracket|open brace|close brace|open curly brace|close curly brace|open curly bracket|close curly bracket|question mark|exclamation(?: (?:mark|point))?(?!\\s+(?:mark|point)\\b)|semi[ -]?colon|colon|comma|full stop|period|ellipsis|dot dot dot|three dots|em dash|en dash|hyphen|dash|apostrophe|asterisk'
+  'open single quotes?|close single quotes?|open single quotation marks?|close single quotation marks?|open quotes?|close quotes?|open quotation marks?|close quotation marks?|open double quotation marks?|close double quotation marks?|single quotations?|single quotation marks?|single quotes?|beginning speech|ending speech|begins speech|ends speech|begin speech|again speech|end speech|begin single|end single|quotations?|quotes?|new paragraph|new line|open (?:parenthes[ie]s|parens?)|close (?:parenthes[ie]s|parens?)|open brackets?|close brackets?|begin brackets?|end brackets?|open angle brackets?|close angle brackets?|begin angle brackets?|end angle brackets?|open braces?|close braces?|open curly braces?|close curly braces?|open curly brackets?|close curly brackets?|question mark|exclamation(?: (?:mark|point))?(?!\\s+(?:mark|point)\\b)|semi[ -]?colon|colon|comma|full stop|period|ellipsis|dot dot dot|three dots|em dash|en dash|hyphen|dash|apostrophe|asterisk'
 
 const LITERAL_PUNCTUATION_CONTEXTS: RegExp[] = [
   /\bperiod(?=\s+(?:of|piece|drama|costume|between|during|when|where|in|was|is|lasted|ended|began)\b)/gi,
@@ -146,8 +176,8 @@ const LITERAL_PUNCTUATION_CONTEXTS: RegExp[] = [
   /\b(?:mad|quick|hundred-meter)\s+dash\b/gi,
   /\bcolon(?=\s+(?:cancer|health|screening|surgery|disease|pain|care)\b)/gi,
   /\b(?:begin|end)\s+bracket\b(?=\s+(?:play|tournament|competition|round|stage|season|game|match|format|system|structure)\b)/gi,
-  /\b(?:quote|quotation)(?=\s+(?:from|by|about|of)\b)/gi,
-  /\b(?:please|to|I|we|you|they|he|she|and)\s+(?:quote|quotation)\b/gi,
+  /\b(?:quotes?|quotations?)(?=\s+(?:from|by|about|of)\b)/gi,
+  /\b(?:please|to|I|we|you|they|he|she|and)\s+(?:quotes?|quotations?)\b/gi,
   /\b(?:brief|long|short|difficult|historical|modern|colonial|same|previous|current)\s+period\b/gi,
   /\b(?:Oxford|serial)\s+comma\b/gi,
   /\bpossessive\s+apostrophe\b/gi,
@@ -391,7 +421,7 @@ export function normalizeDeterministically(
   const quotation = replaceSpokenQuotationCommands(
     text,
     protectedLiterals.some((literal) =>
-      /\b(?:(?:single\s+)?(?:quote|quotation)|(?:begin(?:ning|s)?|again)\s+speech|end(?:ing|s)?\s+speech|begin\s+single|end\s+single)\b/iu.test(
+      /\b(?:(?:single\s+)?(?:quotes?|quotations?)|(?:begin(?:ning|s)?|again)\s+speech|end(?:ing|s)?\s+speech|begin\s+single|end\s+single)\b/iu.test(
         literal,
       ),
     ),
@@ -651,7 +681,9 @@ function replaceExplicitPunctuationCommands(input: string): {
       if (!command) return phrase
       marks.push(command.mark)
       reasons.push(command.reason)
-      const normalizedPhrase = phrase.toLocaleLowerCase().replace(/^semi[ -]?colon$/, 'semicolon')
+      const normalizedPhrase = singularizeEnclosureCommand(
+        phrase.toLocaleLowerCase().replace(/^semi[ -]?colon$/, 'semicolon'),
+      )
       const closingReason =
         /^(?:close (?:parenthesis|paren|bracket|quote|single quote|quotation mark|double quotation mark|single quotation mark|brace|curly brace|curly bracket|angle bracket)|quote|quotation|single quote|single quotation|single quotation mark|close quotation mark|close double quotation mark|close single quotation mark|close brace|close curly brace|close curly bracket|close angle bracket|end angle bracket|end brace|end curly brace|end curly bracket|end bracket)$/u.test(
           normalizedPhrase,
@@ -669,8 +701,29 @@ function replaceExplicitPunctuationCommands(input: string): {
   return { text, marks, reasons }
 }
 
+function singularizeEnclosureCommand(phrase: string): string {
+  return phrase
+    .replace(/^open parentheses$/, 'open parenthesis')
+    .replace(/^close parentheses$/, 'close parenthesis')
+    .replace(/^open parens$/, 'open paren')
+    .replace(/^close parens$/, 'close paren')
+    .replace(/^(open|close|begin|end) brackets$/, '$1 bracket')
+    .replace(/^(open|close|begin|end) angle brackets$/, '$1 angle bracket')
+    .replace(/^(open|close) braces$/, '$1 brace')
+    .replace(/^(open|close) curly braces$/, '$1 curly brace')
+    .replace(/^(open|close) curly brackets$/, '$1 curly bracket')
+    .replace(/^(open|close) quotation marks$/, '$1 quotation mark')
+    .replace(/^(open|close) double quotation marks$/, '$1 double quotation mark')
+    .replace(/^(open|close) single quotation marks$/, '$1 single quotation mark')
+    .replace(/^(open|close) single quotes$/, '$1 single quote')
+    .replace(/^open quotes$/, 'open quote')
+    .replace(/^close quotes$/, 'close quote')
+}
+
 function punctuationCommand(phrase: string): { mark: string; reason: string } | null {
-  const normalized = phrase.toLocaleLowerCase().replace(/^semi[ -]?colon$/, 'semicolon')
+  const normalized = singularizeEnclosureCommand(
+    phrase.toLocaleLowerCase().replace(/^semi[ -]?colon$/, 'semicolon'),
+  )
   if (normalized === 'new paragraph') return { mark: '\n\n', reason: 'new paragraph' }
   if (normalized === 'new line') return { mark: '\n', reason: 'new line' }
   if (normalized === 'open parenthesis' || normalized === 'open paren')
@@ -814,16 +867,16 @@ function replaceSpokenQuotationCommands(
       },
     )
   }
-  replaceFixedOpening(/\bopen single quote\b([.,;:!?…—–-]*)/gi, '‘', 'single quote')
-  replaceFixedClosing(/(,?[ \t]*)\bclose single quote\b([.,;:!?…—–-]*)/gi, '’', 'single quote')
-  replaceFixedOpening(/\bopen single quotation mark\b([.,;:!?…—–-]*)/gi, '‘', 'single quote')
-  replaceFixedClosing(/(,?[ \t]*)\bclose single quotation mark\b([.,;:!?…—–-]*)/gi, '’', 'single quote')
-  replaceFixedOpening(/\bopen quote\b([.,;:!?…—–-]*)/gi, '“', 'quote')
-  replaceFixedClosing(/(,?[ \t]*)\bclose quote\b([.,;:!?…—–-]*)/gi, '”', 'quote')
-  replaceFixedOpening(/\bopen quotation mark\b([.,;:!?…—–-]*)/gi, '“', 'quote')
-  replaceFixedClosing(/(,?[ \t]*)\bclose quotation mark\b([.,;:!?…—–-]*)/gi, '”', 'quote')
-  replaceFixedOpening(/\bopen double quotation mark\b([.,;:!?…—–-]*)/gi, '“', 'quote')
-  replaceFixedClosing(/(,?[ \t]*)\bclose double quotation mark\b([.,;:!?…—–-]*)/gi, '”', 'quote')
+  replaceFixedOpening(/\bopen single quotes?\b([.,;:!?…—–-]*)/gi, '‘', 'single quote')
+  replaceFixedClosing(/(,?[ \t]*)\bclose single quotes?\b([.,;:!?…—–-]*)/gi, '’', 'single quote')
+  replaceFixedOpening(/\bopen single quotation marks?\b([.,;:!?…—–-]*)/gi, '‘', 'single quote')
+  replaceFixedClosing(/(,?[ \t]*)\bclose single quotation marks?\b([.,;:!?…—–-]*)/gi, '’', 'single quote')
+  replaceFixedOpening(/\bopen quotes?\b([.,;:!?…—–-]*)/gi, '“', 'quote')
+  replaceFixedClosing(/(,?[ \t]*)\bclose quotes?\b([.,;:!?…—–-]*)/gi, '”', 'quote')
+  replaceFixedOpening(/\bopen quotation marks?\b([.,;:!?…—–-]*)/gi, '“', 'quote')
+  replaceFixedClosing(/(,?[ \t]*)\bclose quotation marks?\b([.,;:!?…—–-]*)/gi, '”', 'quote')
+  replaceFixedOpening(/\bopen double quotation marks?\b([.,;:!?…—–-]*)/gi, '“', 'quote')
+  replaceFixedClosing(/(,?[ \t]*)\bclose double quotation marks?\b([.,;:!?…—–-]*)/gi, '”', 'quote')
 
   const replacePaired = (
     pattern: RegExp,
@@ -850,8 +903,8 @@ function replaceSpokenQuotationCommands(
       },
     )
   }
-  replacePaired(/(,?[ \t]*)\bsingle (?:quote|quotation)\b([.,;:!?…—–-]*)/gi, '‘', '’', 'single quote')
-  replacePaired(/(,?[ \t]*)\b(?<!single\s)(?:quote|quotation)\b([.,;:!?…—–-]*)/gi, '“', '”', 'quote')
+  replacePaired(/(,?[ \t]*)\bsingle (?:quotes?|quotations?)\b([.,;:!?…—–-]*)/gi, '‘', '’', 'single quote')
+  replacePaired(/(,?[ \t]*)\b(?<!single\s)(?:quotes?|quotations?)\b([.,;:!?…—–-]*)/gi, '“', '”', 'quote')
 
   text = formatGeneratedQuotationOpenings(text, generatedOpeningMarker)
   // Any remaining doubled marks collapse so a quotation is opened and closed
@@ -904,7 +957,7 @@ function collapseDuplicateEnclosureMarks(input: string): string {
  */
 function normalizeProviderMarksBesideCommands(input: string): string {
   const baseName =
-    '(?:double\\s+|single\\s+|curly\\s+|angle\\s+)?(?:quotation\\s+marks?|quotes?|quotation|speech|single|parenthes[ie]s|paren|brackets?|braces?)'
+    '(?:double\\s+|single\\s+|curly\\s+|angle\\s+)?(?:quotation\\s+marks?|quotes?|quotation|speech|single|parenthes[ie]s|parens?|brackets?|braces?)'
   // For quotes the provider may render either the curly or the straight mark,
   // and a straight mark can stand in for both sides of the pair.
   const pairs: ReadonlyArray<{ opening: string; closing: string; name: string }> = [
@@ -935,7 +988,7 @@ function normalizeProviderMarksBesideCommands(input: string): string {
   // bare "quote … quote" command. Treat the pair like a spoken command so the
   // remaining handling produces exactly one pair.
   text = text.replace(
-    new RegExp(`[“"']([ \\t]*)(\\b(?:quote|quotation)\\b)[ \\t]*([\\s\\S]*?)[ \\t]*(\\b(?:quote|quotation)\\b)[ \\t]*[”"']`, 'giu'),
+    new RegExp(`[“"']([ \\t]*)(\\b(?:quotes?|quotations?)\\b)[ \\t]*([\\s\\S]*?)[ \\t]*(\\b(?:quotes?|quotations?)\\b)[ \\t]*[”"']`, 'giu'),
     (_whole: string, _space: string, opening: string, content: string, closing: string) => {
       const body = content.replace(/^[\s,;:—–-]+/u, '').replace(/[\s,;:—–-]+$/u, '').trim()
       if (!body) return _whole
@@ -1025,7 +1078,7 @@ function stripProviderRenderedQuotesBesidePairedCommands(
   reason: 'quote' | 'single quote',
 ): string {
   const phrase =
-    reason === 'quote' ? '(?<!single\\s)(?:quote|quotation)' : 'single\\s+(?:quote|quotation)'
+    reason === 'quote' ? '(?<!single\\s)(?:quotes?|quotations?)' : 'single\\s+(?:quotes?|quotations?)'
   const quoteClass = reason === 'quote' ? '["“”]' : "['‘’]"
   const pattern = new RegExp(
     `(${quoteClass}[ \\t]*)?(\\b${phrase}\\b[.,;:!?…—–-]*)([ \\t]*${quoteClass})?`,

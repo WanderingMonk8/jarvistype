@@ -653,6 +653,37 @@ test('accepts plural enclosure command names', () => {
   }
 })
 
+test('pairs singular and plural enclosure commands in either direction', () => {
+  for (const [raw, expected] of [
+    ['Open quotes, hello there, close quote.', '“Hello there.”'],
+    ['Open quote, hello there, close quotes.', '“Hello there.”'],
+    ['Open quotes hello there close quote', '“Hello there”'],
+    ['Open quotation marks, hi, close quotation mark.', '“Hi.”'],
+    ['Open quotation mark, hi, close quotation marks.', '“Hi.”'],
+    ['Open quotation, hi, close quotations.', '“Hi.”'],
+    ['Open double quotation mark, hi, close double quotation marks.', '“Hi.”'],
+    ['Open single quotes, hi, close single quote.', '‘Hi.’'],
+    ['Open single quote, hi, close single quotes.', '‘Hi.’'],
+    ['Open single quotation marks, hi, close single quotation mark.', '‘Hi.’'],
+    ['Open parentheses, hi, close parenthesis.', '(hi).'],
+    ['Open parenthesis, hi, close parentheses.', '(hi).'],
+    ['Open parens, hi, close paren.', '(hi).'],
+    ['Open round brackets, hi, close round bracket.', '(hi).'],
+    ['Open square brackets, hi, close square bracket.', '[hi].'],
+    ['Open bracket, hi, close brackets.', '[hi].'],
+    ['Open braces, hi, close brace.', '{hi}.'],
+    ['Open curly braces, hi, close curly brace.', '{hi}.'],
+    ['Open curly brackets, hi, close curly bracket.', '{hi}.'],
+    ['Open angle brackets, hi, close angle bracket.', '<hi>.'],
+    ['Open quotes “hello” close quote', '“hello”'],
+    ['Open brackets [hello] close bracket', '[hello]'],
+    ['Open curly brackets {hello} close curly bracket', '{hello}'],
+    ['“Open quotes, hello, close quote.”', '“Hello.”'],
+  ] as const) {
+    assert.equal(normalizeDeterministically(raw, []).text, expected, raw)
+  }
+})
+
 test('closing enclosure commands inherit their sentence punctuation and drop the pause comma', () => {
   for (const [raw, expected] of [
     ['Begin speech, abcd, end speech', '“Abcd”'],
